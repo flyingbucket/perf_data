@@ -1,0 +1,54 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from perf_data.stat import parse_perf_stat, read_stat_csv, summarize, write_stat_csv
+
+SAMPLE = """\
+# started on Sun Nov 29 20:57:13 2026
+
+0.100225824,99233244,,cpu_core/cycles/u,98528618,100.00,,
+0.100225824,259608590,,cpu_core/instructions/u,98528618,100.00,,
+0.200451648,<not counted>,,cpu_core/cycles/u,0,100.00,,
+"""
+
+
+def test_parse_perf_stat(tmp_path: Path) -> None:
+    path = tmp_path / "stat.perf.csv"
+    path.write_text(SAMPLE, encoding="utf-8")
+    rows = parse_perf_stat(path, start_mono_ns=1000)
+    assert len(rows) == 3
+    assert rows[0].event == "cpu_core/cycles/u"
+    assert rows[0].value == 99233244
+    assert rows[0].timestamp_mono_ns == 1000 + 100_225_824
+    assert rows[1].running_ns == 98_528_618
+    assert rows[2].value is None
+
+
+def test_write_and_read_roundtrip(tmp_path: Path) -> None:
+    source = tmp_path / "stat.perf.csv"
+    source.write_text(SAMPLE, encoding="utf-8")
+    rows = parse_perf_stat(source, start_mono_ns=0)
+    output = tmp_path / "stat.csv"
+    write_stat_csv(output, "run-1", rows)
+
+    loaded = read_stat_csv(output)
+    assert [row.event for row in loaded] == [row.event for row in rows]
+    assert loaded[0].value == rows[0].value
+    assert loaded[2].value is None
+
+
+def test_summarize_rates(tmp_path: Path) -> None:
+    rows = parse_perf_stat(_write(tmp_path, SAMPLE), 0)
+    summary = summarize(rows)
+    assert summary["cycles"] == 99233244
+    assert summary["instructions"] == 259608590
+    assert summary["ipc"] is not None
+    assert summary["enabled_min_pct"] == 100.0
+    assert summary["intervals"] == 2
+
+
+def _write(directory: Path, text: str) -> Path:
+    path = directory / "sample.csv"
+    path.write_text(text, encoding="utf-8")
+    return path
