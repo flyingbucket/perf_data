@@ -48,12 +48,18 @@ data/
 ├── raw/
 │   └── <machine>/<spec_config>/<bench>/<size>/<run_id>/
 │       ├── meta.json
+│       ├── stat.perf.csv
 │       ├── stat.csv
 │       ├── system.csv
 │       ├── bench.stdout
 │       ├── bench.stderr
 │       ├── specdiff.txt
-│       └── run.log
+│       └── <benchmark 输出文件>
+├── prepared/
+│   └── <machine>/<spec_config>/<bench>/<size>/
+│       ├── build.log
+│       ├── runsetup.log
+│       └── correctness.json
 ├── processed/
 │   └── <dataset_version>/
 │       ├── features.parquet
@@ -66,6 +72,30 @@ data/
 
 数据目录由 perf-data 显式生成，不能依赖脚本内部约定。所有路径和字段写入
 `schemas/`，并带 `schema_version`。
+
+### raw 中的计数文件
+
+- `stat.perf.csv`：`perf stat -I -x,` 的原始输出，作为采集证据保留。
+- `stat.csv`：由 `stat.perf.csv` 结构化转换得到，统一表头、绝对时间戳和
+  派生字段，不做数值归一化。
+- 两者都保留，`stat.csv` 可从 `stat.perf.csv` 重建。
+
+### prepared
+
+`data/prepared` 存放准备和正确性检查的辅助数据，不属于任何 run，不进入数据集。
+
+- `build.log`：`runcpu --action=build` 的 argv、cwd、返回码、stdout、stderr。
+- `runsetup.log`：`runcpu --action=runsetup` 的日志。
+- `correctness.json`：不带 perf 的正确性运行记录，包含 argv、cwd、退出码、
+  是否超时、`output_match` 和 `specdiff` 结果。
+
+约束：
+
+- prepared 数据可删除、可重建，不是不可变数据。
+- 不写 `schema_version`，不进入索引和 parquet。
+- 采集前由 CLI 生成并检查；阶段 0 每次 `collect` 重新运行，不复用旧记录。
+- 数据集和 `meta.json` 不引用其内容，只记录自身校验结果。
+- `data/` 整体 gitignore，prepared 也不进入版本库。
 
 ## SPEC 配置原则
 

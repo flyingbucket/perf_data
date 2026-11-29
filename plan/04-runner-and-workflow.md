@@ -73,6 +73,7 @@ perf-data export   --dataset-version v001
 2. **正确性运行**
    - 不带 perf 运行一次，或用已有 run 的校验结果。
    - 用 `specdiff` 或与参考输出比较。
+   - 结果写入 `data/prepared/<machine>/<config>/<bench>/<size>/correctness.json`。
    - 失败则停止该 benchmark 的采集。
 3. **采集**
    - 对每个 repeat、每个事件组创建新的 run 目录。

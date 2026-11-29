@@ -2,7 +2,11 @@
 
 ## 原始计数数据
 
-每个 run 一个 `stat.csv`，长表，一个事件一行：
+每个 run 保留 `stat.perf.csv`，即 `perf stat -I -x, -o` 的原始输出，
+用于复核 perf 行为和重建派生数据。
+
+每个 run 一个 `stat.csv`，由 `stat.perf.csv` 结构化转换而来，长表，
+一个事件一行：
 
 ```text
 schema_version, run_id, timestamp_mono_ns, event, value, unit,
