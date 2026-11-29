@@ -44,9 +44,9 @@ def build_summary(root: Path | None = None) -> tuple[Path, int]:
     frame = pl.DataFrame(rows, schema=INDEX_SCHEMA, orient="row")
     if frame.height:
         summary = frame.group_by(GROUP_COLUMNS, maintain_order=True).agg(
-            pl.len().alias("runs"),
-            (pl.col("status") == "valid").sum().alias("valid_runs"),
-            (pl.col("status") == "invalid").sum().alias("invalid_runs"),
+            pl.len().cast(pl.Int64).alias("runs"),
+            (pl.col("status") == "valid").sum().cast(pl.Int64).alias("valid_runs"),
+            (pl.col("status") == "invalid").sum().cast(pl.Int64).alias("invalid_runs"),
             pl.col("ipc").mean().alias("mean_ipc"),
             pl.col("ipc").std(ddof=1).alias("std_ipc"),
             pl.col("branch_miss_rate").mean().alias("mean_branch_miss_rate"),
