@@ -64,11 +64,13 @@ data/
 │   └── <dataset_version>/
 │       ├── features.parquet
 │       └── labels.parquet
-└── index.parquet
+├── index.parquet
+└── summary.parquet
 ```
 
-`run_id` 为 `<UTC 时间戳>_<profile>_<event_group>_r<repeat>`，例如
-`20261129T194016Z_single_p_base_r01`。
+`run_id` 为 `<batch_id>_<profile>_<event_group>_r<repeat>`，例如
+`20261129T130926Z_single_p_base_r01`。`batch_id` 是一次 `collect` 调用的
+UTC 时间戳。
 
 数据目录由 perf-data 显式生成，不能依赖脚本内部约定。所有路径和字段写入
 `schemas/`，并带 `schema_version`。

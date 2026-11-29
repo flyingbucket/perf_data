@@ -102,8 +102,10 @@ notes
 ```
 
 `experiment_key` 由
-`machine + spec_config + benchmark + size + profile + repeat`
-组成，用于关联不同事件组的 run。
+`machine + spec_config + benchmark + size + profile + batch_id + repeat`
+组成，用于关联同一批次、同一重复序号下不同事件组的 run。
+
+`run.batch_id` 记录 `collect` 调用时间，同一批重复共享一个值。
 
 ## 索引
 
@@ -111,13 +113,33 @@ notes
 
 ```text
 run_id, experiment_key, machine, spec_config, benchmark, suite,
-size, tune, copies, affinity, profile, event_group, repeat,
+size, tune, copies, affinity, profile, event_group, batch_id, repeat,
 status, quality_flags, enabled_min_pct,
 start_utc, end_utc, duration_s,
+cycles, instructions, ipc, branches, branch_misses, branch_miss_rate,
+l1_loads, l1_misses, l1_miss_rate,
+llc_loads, llc_misses, llc_miss_rate,
+cache_references, cache_misses, cache_miss_rate,
+cycles_per_s, intervals,
 perf_version, kernel_version, governor, turbo, smt, raw_path
 ```
 
-索引只从 `meta.json` 和校验结果生成，不重新解析 perf 输出。
+索引从 `meta.json`、校验结果和 `stat.csv` 生成。用户计数器求和，比率在同一
+事件组内计算。
+
+## 重复汇总
+
+`data/summary.parquet` 按
+`machine + spec_config + benchmark + size + profile + event_group + batch_id`
+分组，对同一批次的重复 run 计算：
+
+- `runs`、`valid_runs`、`invalid_runs`。
+- IPC、分支误预测率、L1 miss rate、LLC miss rate 的均值和标准差。
+- 运行时间的均值和标准差。
+- `enabled_pct` 的最小值。
+
+标准差使用样本标准差（`ddof=1`）。单次重复的标准差为空。
+汇总数据可重建，不替代 raw。
 
 ## 特征
 

@@ -7,7 +7,8 @@
 - `meta.schema.json`：每个 run 的 `meta.json`。
 - `stat.schema.json`：`stat.csv`，长表，每行一个事件、一个时间区间。
 - `system.schema.json`：`system.csv`，长表，每行一个系统指标、一个采样点。
-- `index.schema.json`：`data/index.parquet`，每行一个 run。
+- `index.schema.json`：`data/index.parquet`，每行一个 run，含汇总特征。
+- `summary.schema.json`：`data/summary.parquet`，每批重复的统计汇总。
 
 ## stat.csv
 

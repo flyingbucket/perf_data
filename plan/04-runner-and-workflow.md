@@ -16,6 +16,8 @@ perf-data collect  --machine magi_tp --profile single_p \
 
 perf-data validate --run-id 20261129T194016Z_single_p_base_r01
 perf-data index
+perf-data summary
+perf-data list     --benchmark 505.mcf_r --group base
 perf-data export   --dataset-version v001
 ```
 
@@ -51,12 +53,15 @@ perf-data export   --dataset-version v001
 - 每个 run 的计数是独立、干净的一次执行。
 - 不同事件组来自不同执行，不保证逐时刻对齐。
 
-`run_id` 包含事件组：
+`run_id` 包含批次、事件组和重复序号：
 
 ```text
-<UTC 时间戳>_<profile>_<event_group>_r<repeat>
-20261129T194016Z_single_p_base_r01
+<batch_id>_<profile>_<event_group>_r<repeat>
+20261129T130926Z_single_p_base_r01
 ```
+
+`batch_id` 是一次 `collect` 调用的 UTC 时间戳。同一次调用的所有重复共享
+`batch_id`，用于在汇总时区分不同批次。
 
 需要联合多个事件组时，使用相同的
 `machine + spec_config + benchmark + size + profile + repeat`

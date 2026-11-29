@@ -158,7 +158,7 @@ machines/<machine>/
 
 ## 当前状态
 
-阶段 0 已完成（2026-11-29）。
+阶段 0 和阶段 1 已完成（2026-11-29）。
 
 已实现：
 
@@ -166,23 +166,25 @@ machines/<machine>/
 - `perf-data prepare`：调用 `runcpu --action=runsetup`，用 `specinvoke -n -n` 解析真实 argv 和工作目录。
 - `perf-data collect`：绑核、`perf stat -I` 采集、系统采样、输出校验、`meta.json`。
 - `perf-data validate`：重新校验已有 run。
-- `perf-data index`：生成 `data/index.parquet`。
+- `perf-data index`：生成 `data/index.parquet`，含 IPC、分支误预测率、cache miss rate 等 run 级特征。
+- `perf-data summary`：按批次汇总重复 run 的均值和标准差。
+- `perf-data list`：按 benchmark、profile、事件组、批次过滤索引。
 - `machines/magi_tp/` 的 machine、SPEC、events、profiles 配置。
-- `schemas/` 的 meta、stat、system、index schema。
+- `schemas/` 的 meta、stat、system、index、summary schema。
 
 已验证：
 
 - SPEC CPU2017 1.0.5 安装完整，harness 可用。
 - `505.mcf_r` 的 `test` 数据集在本机编译通过。
 - benchmark 输出与 SPEC 参考输出一致。
-- 单 P 核 `base`、`cache` 两个事件组均产生 valid run。
+- 单 P 核 `base`、`cache` 各 3 次重复全部 valid。
 - `enabled_pct=100`，`actual_cpus=[0]`，输出校验通过。
-- `data/index.parquet` 可生成并查询。
+- `data/index.parquet` 可查询每个 run 的 IPC、分支误预测率、cache miss rate 和运行时间。
+- `data/summary.parquet` 记录每批重复的均值和标准差。
 
 待实现：
 
-- 阶段 1：`base` + `cache` 各 3 次重复，统计均值和方差。
-- E 核 profile 的实采验证。
+- 阶段 2：`tlb`、`topdown`、`system` 事件组，E 核 profile 实采。
 - 整机多副本 profile；当前 `collect` 明确拒绝多副本。
 - 数据集导出 `features.parquet`、`labels.parquet`。
 
@@ -194,6 +196,8 @@ uv run perf-data prepare --machine magi_tp --config gcc16_native_base --bench 50
 uv run perf-data collect --machine magi_tp --profile single_p --config gcc16_native_base --bench 505.mcf_r --repeat 1 --group base
 uv run perf-data validate --run-id <run_id>
 uv run perf-data index
+uv run perf-data summary
+uv run perf-data list --benchmark 505.mcf_r --group base
 ```
 
 ## 文档索引

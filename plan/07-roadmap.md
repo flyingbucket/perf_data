@@ -26,6 +26,9 @@
 
 ## 阶段 1：单核基线
 
+状态：已完成（2026-11-29）。批次 `20261129T130926Z` 的 `base`、`cache`
+各 3 次重复全部 valid，`enabled_pct=100`。汇总结果写入 `data/summary.parquet`。
+
 内容：
 
 - `505.mcf_r` + `test` + 单 P 核，3 次重复。

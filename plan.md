@@ -35,9 +35,10 @@
 
 ## 当前阶段
 
-阶段 0 已完成（2026-11-29）。
+阶段 0 和阶段 1 已完成（2026-11-29）。
 
-已实现 `perf-data` 的 `build`、`prepare`、`collect`、`validate`、`index`，
-以及 `machines/magi_tp/` 配置和 `schemas/`。
+阶段 0 实现 `perf-data` 的 `build`、`prepare`、`collect`、`validate`、`index`、
+机器配置和 schema。阶段 1 完成单 P 核 3 次重复，`base`、`cache` 全部 valid，
+并增加 run 级特征、`summary` 和 `list` 查询。
 
-下一步进入阶段 1：单 P 核、`test` 规模、`base` 和 `cache` 事件组各 3 次重复。
+下一步进入阶段 2：事件覆盖与 E 核。
