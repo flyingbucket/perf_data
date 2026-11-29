@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/perf-data/stat.schema.json",
+  "title": "perf stat long CSV",
+  "description": "One row per event per interval. Stored as stat.csv, no header.",
+  "type": "object",
+  "x-format": "csv",
+  "x-header": true,
+  "x-columns": [
+    { "name": "schema_version", "type": "integer" },
+    { "name": "run_id", "type": "string" },
+    { "name": "timestamp_mono_ns", "type": "integer" },
+    { "name": "event", "type": "string" },
+    { "name": "value", "type": "integer", "nullable": true },
+    { "name": "unit", "type": "string" },
+    { "name": "cpu", "type": "string" },
+    { "name": "pid", "type": "string" },
+    { "name": "tid", "type": "string" },
+    { "name": "enabled_ns", "type": "integer" },
+    { "name": "running_ns", "type": "integer" },
+    { "name": "enabled_pct", "type": "number" }
+  ]
+}

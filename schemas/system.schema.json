@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/perf-data/system.schema.json",
+  "title": "system background load long CSV",
+  "description": "One row per metric per sampling interval. Stored as system.csv.",
+  "type": "object",
+  "x-format": "csv",
+  "x-header": true,
+  "x-columns": [
+    { "name": "schema_version", "type": "integer" },
+    { "name": "timestamp_mono_ns", "type": "integer" },
+    { "name": "metric", "type": "string" },
+    { "name": "value", "type": "number", "nullable": true },
+    { "name": "unit", "type": "string" }
+  ]
+}

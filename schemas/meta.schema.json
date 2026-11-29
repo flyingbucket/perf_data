@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/perf-data/meta.schema.json",
+  "title": "perf-data run metadata",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "run_id",
+    "experiment_key",
+    "status",
+    "machine",
+    "software",
+    "spec",
+    "run",
+    "perf",
+    "timing",
+    "validation",
+    "hashes",
+    "command"
+  ],
+  "properties": {
+    "schema_version": { "type": "integer", "minimum": 1 },
+    "run_id": { "type": "string", "minLength": 1 },
+    "experiment_key": { "type": "string", "minLength": 1 },
+    "status": { "enum": ["valid", "warn", "invalid"] },
+    "quality_flags": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "machine": { "type": "object" },
+    "software": { "type": "object" },
+    "spec": { "type": "object" },
+    "run": { "type": "object" },
+    "perf": { "type": "object" },
+    "timing": {
+      "type": "object",
+      "required": ["start_utc", "end_utc", "duration_s", "start_mono_ns", "end_mono_ns"]
+    },
+    "validation": {
+      "type": "object",
+      "required": ["exit_code", "timed_out", "output_match", "enabled_min_pct"]
+    },
+    "hashes": { "type": "object" },
+    "command": {
+      "type": "object",
+      "required": ["argv", "cwd"]
+    },
+    "notes": { "type": "string" }
+  },
+  "additionalProperties": true
+}

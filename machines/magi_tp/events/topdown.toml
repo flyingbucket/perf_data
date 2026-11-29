@@ -1,0 +1,9 @@
+schema_version = 1
+name = "topdown"
+pmu = "cpu_core"
+events = [
+  "cpu_core/topdown-retiring/",
+  "cpu_core/topdown-bad-spec/",
+  "cpu_core/topdown-fe-bound/",
+  "cpu_core/topdown-be-bound/",
+]

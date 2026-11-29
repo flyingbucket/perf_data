@@ -1,0 +1,7 @@
+schema_version = 1
+name = "tlb"
+pmu = "cpu_core"
+events = [
+  "cpu_core/dTLB-load-misses/",
+  "cpu_core/iTLB-load-misses/",
+]
