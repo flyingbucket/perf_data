@@ -97,3 +97,20 @@ def test_nonzero_exit_is_invalid(tmp_path: Path) -> None:
     result = validate_run(_meta(exit_code=1), _profile(), run_dir, EVENTS)
     assert result.status == "invalid"
     assert "nonzero_exit" in result.quality_flags
+
+
+def test_tail_not_counted_rows_are_ignored(tmp_path: Path) -> None:
+    run_dir = _write_run(tmp_path)
+    with (run_dir / "stat.csv").open("a", encoding="utf-8") as handle:
+        handle.write("1,run-1,200,cpu_core/cycles/u,,,,,,0,0,100.00\n")
+    result = validate_run(_meta(), _profile(), run_dir, EVENTS)
+    assert result.status == "valid"
+    assert "event_not_counted" not in result.quality_flags
+
+
+def test_event_with_no_values_warns(tmp_path: Path) -> None:
+    run_dir = _write_run(tmp_path)
+    with (run_dir / "stat.csv").open("a", encoding="utf-8") as handle:
+        handle.write("1,run-1,200,cpu_core/branches/u,,,,,,0,0,100.00\n")
+    result = validate_run(_meta(), _profile(), run_dir, EVENTS + ["cpu_core/branches/"])
+    assert "event_not_counted" in result.quality_flags
