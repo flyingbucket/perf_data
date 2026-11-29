@@ -1,0 +1,92 @@
+"""Build the run index parquet from raw metadata."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import polars as pl
+
+from .config import repo_root
+from .util import read_json
+
+INDEX_SCHEMA: dict[str, pl.DataType] = {
+    "run_id": pl.String,
+    "experiment_key": pl.String,
+    "machine": pl.String,
+    "spec_config": pl.String,
+    "benchmark": pl.String,
+    "suite": pl.String,
+    "size": pl.String,
+    "tune": pl.String,
+    "copies": pl.Int64,
+    "affinity": pl.String,
+    "profile": pl.String,
+    "event_group": pl.String,
+    "repeat": pl.Int64,
+    "status": pl.String,
+    "quality_flags": pl.String,
+    "enabled_min_pct": pl.Float64,
+    "start_utc": pl.String,
+    "end_utc": pl.String,
+    "duration_s": pl.Float64,
+    "perf_version": pl.String,
+    "kernel_version": pl.String,
+    "governor": pl.String,
+    "turbo": pl.String,
+    "smt": pl.String,
+    "raw_path": pl.String,
+}
+
+
+def build_index(root: Path | None = None) -> tuple[Path, int]:
+    root = root or repo_root()
+    raw_root = root / "data" / "raw"
+    rows: list[dict[str, object]] = []
+    if raw_root.is_dir():
+        for meta_path in sorted(raw_root.rglob("meta.json")):
+            try:
+                meta = read_json(meta_path)
+                rows.append(_row(meta, meta_path, root))
+            except (OSError, KeyError, TypeError, ValueError):
+                continue
+    frame = pl.DataFrame(rows, schema=INDEX_SCHEMA, orient="row")
+    output = root / "data" / "index.parquet"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    frame.write_parquet(output)
+    return output, len(rows)
+
+
+def _row(meta: dict, meta_path: Path, root: Path) -> dict[str, object]:
+    software = meta.get("software", {})
+    spec = meta.get("spec", {})
+    run = meta.get("run", {})
+    perf = meta.get("perf", {})
+    timing = meta.get("timing", {})
+    machine = meta.get("machine", {})
+    return {
+        "run_id": meta["run_id"],
+        "experiment_key": meta["experiment_key"],
+        "machine": machine.get("name") or machine.get("hostname"),
+        "spec_config": spec.get("config_name"),
+        "benchmark": spec.get("benchmark"),
+        "suite": spec.get("suite"),
+        "size": spec.get("size"),
+        "tune": spec.get("tune"),
+        "copies": run.get("copies"),
+        "affinity": ",".join(str(cpu) for cpu in run.get("affinity", [])),
+        "profile": run.get("profile"),
+        "event_group": perf.get("event_group"),
+        "repeat": run.get("repeat"),
+        "status": meta.get("status"),
+        "quality_flags": ";".join(meta.get("quality_flags", [])),
+        "enabled_min_pct": perf.get("enabled_min_pct"),
+        "start_utc": timing.get("start_utc"),
+        "end_utc": timing.get("end_utc"),
+        "duration_s": timing.get("duration_s"),
+        "perf_version": software.get("perf_version"),
+        "kernel_version": software.get("kernel_version"),
+        "governor": software.get("governor"),
+        "turbo": software.get("turbo"),
+        "smt": software.get("smt"),
+        "raw_path": str(meta_path.parent.relative_to(root)),
+    }

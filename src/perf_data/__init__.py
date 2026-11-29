@@ -1,2 +1,3 @@
-def hello() -> str:
-    return "Hello from perf-data!"
+"""Reproducible HPC performance counter data collection."""
+
+__version__ = "0.1.0"
