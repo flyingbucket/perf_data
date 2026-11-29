@@ -134,8 +134,8 @@ perf_version, kernel_version, governor, turbo, smt, raw_path
 分组，对同一批次的重复 run 计算：
 
 - `runs`、`valid_runs`、`invalid_runs`。
-- IPC、分支误预测率、L1 miss rate、LLC miss rate 的均值和标准差。
-- 运行时间的均值和标准差。
+- IPC、分支误预测率、L1 miss rate、LLC miss rate 的均值、标准差和方差。
+- 运行时间的均值、标准差和方差。
 - `enabled_pct` 的最小值。
 
 标准差使用样本标准差（`ddof=1`）。单次重复的标准差为空。

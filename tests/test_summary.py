@@ -78,4 +78,5 @@ def test_summary_aggregates_repeats(tmp_path: Path) -> None:
     assert frame["valid_runs"][0] == 2
     assert frame["mean_ipc"][0] == 1.15
     assert frame["std_ipc"][0] is not None
+    assert abs(frame["var_ipc"][0] - 0.005) < 1e-12
     assert frame["batch_id"][0] == "batch-1"

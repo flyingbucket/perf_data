@@ -6,26 +6,109 @@
   "type": "object",
   "x-format": "parquet",
   "x-columns": [
-    { "name": "machine", "type": "string" },
-    { "name": "spec_config", "type": "string" },
-    { "name": "benchmark", "type": "string" },
-    { "name": "size", "type": "string" },
-    { "name": "profile", "type": "string" },
-    { "name": "event_group", "type": "string" },
-    { "name": "batch_id", "type": "string" },
-    { "name": "runs", "type": "integer" },
-    { "name": "valid_runs", "type": "integer" },
-    { "name": "invalid_runs", "type": "integer" },
-    { "name": "mean_ipc", "type": "number" },
-    { "name": "std_ipc", "type": "number" },
-    { "name": "mean_branch_miss_rate", "type": "number" },
-    { "name": "std_branch_miss_rate", "type": "number" },
-    { "name": "mean_l1_miss_rate", "type": "number" },
-    { "name": "std_l1_miss_rate", "type": "number" },
-    { "name": "mean_llc_miss_rate", "type": "number" },
-    { "name": "std_llc_miss_rate", "type": "number" },
-    { "name": "mean_duration_s", "type": "number" },
-    { "name": "std_duration_s", "type": "number" },
-    { "name": "min_enabled_pct", "type": "number" }
+    {
+      "name": "machine",
+      "type": "string"
+    },
+    {
+      "name": "spec_config",
+      "type": "string"
+    },
+    {
+      "name": "benchmark",
+      "type": "string"
+    },
+    {
+      "name": "size",
+      "type": "string"
+    },
+    {
+      "name": "profile",
+      "type": "string"
+    },
+    {
+      "name": "event_group",
+      "type": "string"
+    },
+    {
+      "name": "batch_id",
+      "type": "string"
+    },
+    {
+      "name": "runs",
+      "type": "integer"
+    },
+    {
+      "name": "valid_runs",
+      "type": "integer"
+    },
+    {
+      "name": "invalid_runs",
+      "type": "integer"
+    },
+    {
+      "name": "mean_ipc",
+      "type": "number"
+    },
+    {
+      "name": "std_ipc",
+      "type": "number"
+    },
+    {
+      "name": "var_ipc",
+      "type": "number"
+    },
+    {
+      "name": "mean_branch_miss_rate",
+      "type": "number"
+    },
+    {
+      "name": "std_branch_miss_rate",
+      "type": "number"
+    },
+    {
+      "name": "var_branch_miss_rate",
+      "type": "number"
+    },
+    {
+      "name": "mean_l1_miss_rate",
+      "type": "number"
+    },
+    {
+      "name": "std_l1_miss_rate",
+      "type": "number"
+    },
+    {
+      "name": "var_l1_miss_rate",
+      "type": "number"
+    },
+    {
+      "name": "mean_llc_miss_rate",
+      "type": "number"
+    },
+    {
+      "name": "std_llc_miss_rate",
+      "type": "number"
+    },
+    {
+      "name": "var_llc_miss_rate",
+      "type": "number"
+    },
+    {
+      "name": "mean_duration_s",
+      "type": "number"
+    },
+    {
+      "name": "std_duration_s",
+      "type": "number"
+    },
+    {
+      "name": "var_duration_s",
+      "type": "number"
+    },
+    {
+      "name": "min_enabled_pct",
+      "type": "number"
+    }
   ]
 }
