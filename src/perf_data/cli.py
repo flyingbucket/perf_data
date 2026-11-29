@@ -10,6 +10,7 @@ from . import spec
 from .collect import CollectError, CollectOptions, collect, validate_existing
 from .config import repo_root, spec_config_path
 from .index import build_index
+from .summary import build_summary
 from .util import utc_now
 
 
@@ -30,6 +31,10 @@ def main(argv: list[str] | None = None) -> int:
             return _validate(args)
         if args.command == "index":
             return _index(args)
+        if args.command == "summary":
+            return _summary(args)
+        if args.command == "list":
+            return _list(args)
     except (CollectError, spec.SpecError, FileNotFoundError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -78,6 +83,14 @@ def _parser() -> argparse.ArgumentParser:
     validate_parser.add_argument("--run-id", required=True)
 
     sub.add_parser("index", help="rebuild data/index.parquet")
+    sub.add_parser("summary", help="rebuild data/summary.parquet from repeats")
+
+    list_parser = sub.add_parser("list", help="query the run index")
+    list_parser.add_argument("--benchmark")
+    list_parser.add_argument("--profile")
+    list_parser.add_argument("--group")
+    list_parser.add_argument("--status")
+    list_parser.add_argument("--batch")
     return parser
 
 
@@ -181,6 +194,65 @@ def _validate(args: argparse.Namespace) -> int:
 def _index(args: argparse.Namespace) -> int:
     output, count = build_index(args.root or repo_root())
     print(f"wrote {output} ({count} runs)")
+    return 0
+
+
+def _summary(args: argparse.Namespace) -> int:
+    import polars as pl
+
+    output, count = build_summary(args.root or repo_root())
+    print(f"wrote {output} ({count} groups)")
+    if count:
+        frame = pl.read_parquet(output)
+        columns = [
+            "benchmark",
+            "profile",
+            "event_group",
+            "batch_id",
+            "runs",
+            "valid_runs",
+            "mean_ipc",
+            "mean_branch_miss_rate",
+            "mean_l1_miss_rate",
+            "mean_duration_s",
+        ]
+        print(frame.select(columns))
+    return 0
+
+
+def _list(args: argparse.Namespace) -> int:
+    import polars as pl
+
+    path = (args.root or repo_root()) / "data" / "index.parquet"
+    if not path.is_file():
+        print(f"error: index not found: {path}; run perf-data index first", file=sys.stderr)
+        return 2
+    frame = pl.read_parquet(path)
+    filters = {
+        "benchmark": args.benchmark,
+        "profile": args.profile,
+        "event_group": args.group,
+        "status": args.status,
+        "batch_id": args.batch,
+    }
+    for column, value in filters.items():
+        if value is not None:
+            frame = frame.filter(pl.col(column) == value)
+    columns = [
+        "run_id",
+        "benchmark",
+        "profile",
+        "event_group",
+        "batch_id",
+        "repeat",
+        "status",
+        "ipc",
+        "branch_miss_rate",
+        "l1_miss_rate",
+        "duration_s",
+        "enabled_min_pct",
+    ]
+    print(frame.select(columns))
     return 0
 
 
