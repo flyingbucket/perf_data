@@ -1,0 +1,85 @@
+"""Run-level feature extraction from normalized stat data."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from .stat import read_stat_csv
+
+FEATURE_COLUMNS = [
+    "cycles",
+    "instructions",
+    "ipc",
+    "branches",
+    "branch_misses",
+    "branch_miss_rate",
+    "l1_loads",
+    "l1_misses",
+    "l1_miss_rate",
+    "llc_loads",
+    "llc_misses",
+    "llc_miss_rate",
+    "cache_references",
+    "cache_misses",
+    "cache_miss_rate",
+    "cycles_per_s",
+    "intervals",
+]
+
+
+def extract_features(run_dir: Path, meta: dict) -> dict[str, float | int | None]:
+    """Return run-level counters and derived rates.
+
+    Counters are summed over the interval time series. Rates are ratios of
+    counters from the same event group. Missing groups yield ``None``.
+    """
+
+    totals = _event_totals(run_dir)
+    cycles = totals.get("cpu_core/cycles")
+    instructions = totals.get("cpu_core/instructions")
+    branches = totals.get("cpu_core/branches")
+    branch_misses = totals.get("cpu_core/branch-misses")
+    l1_loads = totals.get("cpu_core/L1-dcache-loads")
+    l1_misses = totals.get("cpu_core/L1-dcache-load-misses")
+    llc_loads = totals.get("cpu_core/LLC-loads")
+    llc_misses = totals.get("cpu_core/LLC-load-misses")
+    cache_refs = totals.get("cpu_core/cache-references")
+    cache_misses = totals.get("cpu_core/cache-misses")
+
+    duration = float(meta.get("timing", {}).get("duration_s") or 0.0)
+    rows = read_stat_csv(run_dir / "stat.csv")
+    return {
+        "cycles": cycles,
+        "instructions": instructions,
+        "ipc": _ratio(instructions, cycles),
+        "branches": branches,
+        "branch_misses": branch_misses,
+        "branch_miss_rate": _ratio(branch_misses, branches),
+        "l1_loads": l1_loads,
+        "l1_misses": l1_misses,
+        "l1_miss_rate": _ratio(l1_misses, l1_loads),
+        "llc_loads": llc_loads,
+        "llc_misses": llc_misses,
+        "llc_miss_rate": _ratio(llc_misses, llc_loads),
+        "cache_references": cache_refs,
+        "cache_misses": cache_misses,
+        "cache_miss_rate": _ratio(cache_misses, cache_refs),
+        "cycles_per_s": _ratio(cycles, duration),
+        "intervals": len({row.timestamp_mono_ns for row in rows}),
+    }
+
+
+def _event_totals(run_dir: Path) -> dict[str, float]:
+    totals: dict[str, float] = {}
+    for row in read_stat_csv(run_dir / "stat.csv"):
+        if row.value is None:
+            continue
+        name = row.event[:-2] if row.event.endswith(("/u", "/k")) else row.event
+        totals[name.rstrip("/")] = totals.get(name.rstrip("/"), 0.0) + row.value
+    return totals
+
+
+def _ratio(numerator: float | None, denominator: float | None) -> float | None:
+    if numerator is None or not denominator:
+        return None
+    return numerator / denominator

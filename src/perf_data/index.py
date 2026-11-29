@@ -7,6 +7,7 @@ from pathlib import Path
 import polars as pl
 
 from .config import repo_root
+from .features import FEATURE_COLUMNS, extract_features
 from .util import read_json
 
 INDEX_SCHEMA: dict[str, pl.DataType] = {
@@ -22,6 +23,7 @@ INDEX_SCHEMA: dict[str, pl.DataType] = {
     "affinity": pl.String,
     "profile": pl.String,
     "event_group": pl.String,
+    "batch_id": pl.String,
     "repeat": pl.Int64,
     "status": pl.String,
     "quality_flags": pl.String,
@@ -29,6 +31,23 @@ INDEX_SCHEMA: dict[str, pl.DataType] = {
     "start_utc": pl.String,
     "end_utc": pl.String,
     "duration_s": pl.Float64,
+    "cycles": pl.Float64,
+    "instructions": pl.Float64,
+    "ipc": pl.Float64,
+    "branches": pl.Float64,
+    "branch_misses": pl.Float64,
+    "branch_miss_rate": pl.Float64,
+    "l1_loads": pl.Float64,
+    "l1_misses": pl.Float64,
+    "l1_miss_rate": pl.Float64,
+    "llc_loads": pl.Float64,
+    "llc_misses": pl.Float64,
+    "llc_miss_rate": pl.Float64,
+    "cache_references": pl.Float64,
+    "cache_misses": pl.Float64,
+    "cache_miss_rate": pl.Float64,
+    "cycles_per_s": pl.Float64,
+    "intervals": pl.Int64,
     "perf_version": pl.String,
     "kernel_version": pl.String,
     "governor": pl.String,
@@ -38,7 +57,7 @@ INDEX_SCHEMA: dict[str, pl.DataType] = {
 }
 
 
-def build_index(root: Path | None = None) -> tuple[Path, int]:
+def collect_rows(root: Path | None = None) -> list[dict[str, object]]:
     root = root or repo_root()
     raw_root = root / "data" / "raw"
     rows: list[dict[str, object]] = []
@@ -49,6 +68,12 @@ def build_index(root: Path | None = None) -> tuple[Path, int]:
                 rows.append(_row(meta, meta_path, root))
             except (OSError, KeyError, TypeError, ValueError):
                 continue
+    return rows
+
+
+def build_index(root: Path | None = None) -> tuple[Path, int]:
+    root = root or repo_root()
+    rows = collect_rows(root)
     frame = pl.DataFrame(rows, schema=INDEX_SCHEMA, orient="row")
     output = root / "data" / "index.parquet"
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -63,6 +88,7 @@ def _row(meta: dict, meta_path: Path, root: Path) -> dict[str, object]:
     perf = meta.get("perf", {})
     timing = meta.get("timing", {})
     machine = meta.get("machine", {})
+    features = extract_features(meta_path.parent, meta)
     return {
         "run_id": meta["run_id"],
         "experiment_key": meta["experiment_key"],
@@ -76,6 +102,7 @@ def _row(meta: dict, meta_path: Path, root: Path) -> dict[str, object]:
         "affinity": ",".join(str(cpu) for cpu in run.get("affinity", [])),
         "profile": run.get("profile"),
         "event_group": perf.get("event_group"),
+        "batch_id": run.get("batch_id") or "legacy",
         "repeat": run.get("repeat"),
         "status": meta.get("status"),
         "quality_flags": ";".join(meta.get("quality_flags", [])),
@@ -83,6 +110,7 @@ def _row(meta: dict, meta_path: Path, root: Path) -> dict[str, object]:
         "start_utc": timing.get("start_utc"),
         "end_utc": timing.get("end_utc"),
         "duration_s": timing.get("duration_s"),
+        **{name: features[name] for name in FEATURE_COLUMNS},
         "perf_version": software.get("perf_version"),
         "kernel_version": software.get("kernel_version"),
         "governor": software.get("governor"),

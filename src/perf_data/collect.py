@@ -88,12 +88,14 @@ def collect(options: CollectOptions) -> list[CollectionSummary]:
     commands = invoke(prepared, options.machine)
     if len(commands) != 1:
         raise CollectError(
-            f"stage 0 supports one benchmark command per run, got {len(commands)}; "
+            f"collect supports one benchmark command per run, got {len(commands)}; "
             "multi-copy collection is not implemented yet"
         )
     command = commands[0]
+    batch_id = _batch_id()
 
-    plan = _plan(options, bundle, groups, command)
+    plan = _plan(options, bundle, groups, command, batch_id)
+
     if options.dry_run:
         _print_plan(plan)
         return []
@@ -113,6 +115,7 @@ def collect(options: CollectOptions) -> list[CollectionSummary]:
                 bundle,
                 group,
                 command,
+                batch_id,
                 repeat,
                 correctness,
             )
@@ -129,12 +132,13 @@ def _collect_one(
     bundle: ConfigBundle,
     group,
     command: SpecCommand,
+    batch_id: str,
     repeat: int,
     correctness: dict | None,
 ) -> CollectionSummary:
     machine = bundle.machine
     profile = bundle.profile
-    run_id = _run_id(profile, group.name, repeat)
+    run_id = _run_id(batch_id, profile, group.name, repeat)
     raw_root = (
         options.root
         / "data"
@@ -183,6 +187,7 @@ def _collect_one(
         group,
         command,
         run_id,
+        batch_id,
         repeat,
         start_utc,
         end_utc,
@@ -526,6 +531,7 @@ def _build_meta(
     group,
     command: SpecCommand,
     run_id: str,
+    batch_id: str,
     repeat: int,
     start_utc: str,
     end_utc: str,
@@ -549,6 +555,7 @@ def _build_meta(
             options.bench,
             profile.run.size,
             profile.name,
+            batch_id,
             repeat,
         ),
         "status": "invalid",
@@ -573,6 +580,7 @@ def _build_meta(
             "timeout_s": profile.run.timeout_s,
             "repeat": repeat,
             "profile": profile.name,
+            "batch_id": batch_id,
         },
         "perf": {
             "event_group": group.name,
@@ -625,10 +633,13 @@ def _event_total(rows, base: str) -> float | None:
     return total
 
 
-def _run_id(profile: Profile, group: str, repeat: int) -> str:
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+def _batch_id() -> str:
+    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+
+def _run_id(batch_id: str, profile: Profile, group: str, repeat: int) -> str:
     return (
-        f"{stamp}_{sanitize_name(profile.name)}_{sanitize_name(group)}_r{repeat:02d}"
+        f"{batch_id}_{sanitize_name(profile.name)}_{sanitize_name(group)}_r{repeat:02d}"
     )
 
 
@@ -657,7 +668,7 @@ def _check_affinity(bundle: ConfigBundle, groups) -> None:
         )
     if len(profile.run.affinity) > 1:
         raise CollectError(
-            "stage 0 collects one CPU at a time; multi-copy profiles are not implemented"
+            "collect supports one CPU at a time; multi-copy profiles are not implemented"
         )
     cpu = profile.run.affinity[0]
     expected_pmu = machine.pmu_p if cpu in machine.p_cores else machine.pmu_e
@@ -669,7 +680,13 @@ def _check_affinity(bundle: ConfigBundle, groups) -> None:
             )
 
 
-def _plan(options: CollectOptions, bundle: ConfigBundle, groups, command: SpecCommand) -> list[str]:
+def _plan(
+    options: CollectOptions,
+    bundle: ConfigBundle,
+    groups,
+    command: SpecCommand,
+    batch_id: str,
+) -> list[str]:
     lines = [
         f"machine   {options.machine}",
         f"config    {options.config}",
@@ -682,7 +699,7 @@ def _plan(options: CollectOptions, bundle: ConfigBundle, groups, command: SpecCo
     for repeat in range(1, (options.repeats or bundle.profile.run.repeats) + 1):
         for group in groups:
             lines.append(
-                f"  {_run_id(bundle.profile, group.name, repeat)} "
+                f"  {_run_id(batch_id, bundle.profile, group.name, repeat)} "
                 f"events={','.join(group.events)}"
             )
     return lines

@@ -92,9 +92,15 @@ def machine_context(machine: MachineConfig) -> dict[str, object]:
 
 
 def experiment_key(
-    machine: str, config: str, bench: str, size: str, profile: str, repeat: int
+    machine: str,
+    config: str,
+    bench: str,
+    size: str,
+    profile: str,
+    batch_id: str,
+    repeat: int,
 ) -> str:
-    return f"{machine}/{config}/{bench}/{size}/{profile}/r{repeat:02d}"
+    return f"{machine}/{config}/{bench}/{size}/{profile}/{batch_id}/r{repeat:02d}"
 
 
 def _turbo_state(no_turbo: str, boost: str) -> str | None:
