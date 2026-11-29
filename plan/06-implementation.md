@@ -23,7 +23,7 @@ ruff            格式化和静态检查
 
 - 需要单二进制部署到没有 Python 的 HPC 节点。
 - 需要强类型、严格并发和长期稳定运行。
-- runner 要作为正式工具分发，而不是实验脚本。
+- CLI 要作为正式工具分发，而不是实验脚本。
 
 Rust 推荐依赖：
 
@@ -68,7 +68,7 @@ tests/
   混合 PMU、read format、采样 ring buffer 和 `perf.data` 兼容性。
   首版不采用。
 
-`perf record` 只作为人工诊断工具，不进入 runner 主路径和数据 schema。
+`perf record` 只作为人工诊断工具，不进入 CLI 主路径和数据 schema。
 
 后续如需自定义采集后端，保持 `perf stat` 路径作为参考实现，
 新后端输出必须满足同一套数据 schema，便于交叉验证。
@@ -84,7 +84,7 @@ perf stat -I <interval_ms> -x, -o <stat.csv> \
 规则：
 
 - 每个事件组一次调用。
-- 事件组内事件数由 runner 校验。
+- 事件组内事件数由 perf-data 校验。
 - `perf stat` 的错误和 warning 单独写入 `run.log`，不混入 CSV。
 - benchmark 的 stdout/stderr 分别写入 `bench.stdout`、`bench.stderr`。
 - 需要 `root` 的事件在 profile 中标记，preflight 阶段检查权限。

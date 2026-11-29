@@ -54,7 +54,7 @@ cycles、IPC 和带宽都受频率影响。turbo 会让不同 run 的频率不�
 
 约束：
 
-- 事件组容量由 runner 校验。
+- 事件组容量由 perf-data 校验。
 - 记录每个事件的 `enabled_pct`。
 - 低于阈值标记 warn 或 invalid。
 - 不把不同事件组的计数当作同一时刻的联合观测。

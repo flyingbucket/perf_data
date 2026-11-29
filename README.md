@@ -158,25 +158,43 @@ machines/<machine>/
 
 ## 当前状态
 
+阶段 0 已完成（2026-11-29）。
+
+已实现：
+
+- `perf-data build`：调用 `runcpu --action=build`。
+- `perf-data prepare`：调用 `runcpu --action=runsetup`，用 `specinvoke -n -n` 解析真实 argv 和工作目录。
+- `perf-data collect`：绑核、`perf stat -I` 采集、系统采样、输出校验、`meta.json`。
+- `perf-data validate`：重新校验已有 run。
+- `perf-data index`：生成 `data/index.parquet`。
+- `machines/magi_tp/` 的 machine、SPEC、events、profiles 配置。
+- `schemas/` 的 meta、stat、system、index schema。
+
 已验证：
 
 - SPEC CPU2017 1.0.5 安装完整，harness 可用。
 - `505.mcf_r` 的 `test` 数据集在本机编译通过。
 - benchmark 输出与 SPEC 参考输出一致。
-- `perf stat` 汇总计数和 `perf stat -I` 时间序列可用。
-- P 核绑核采集已验证。
+- 单 P 核 `base`、`cache` 两个事件组均产生 valid run。
+- `enabled_pct=100`，`actual_cpus=[0]`，输出校验通过。
+- `data/index.parquet` 可生成并查询。
 
 待实现：
 
-- `machines/magi_tp/` 下的 `spec/`、`events/`、`profiles/` 配置。
-- `src/perf_data/` 采集 CLI。
-- `schemas/` 数据 schema。
-- `data/index.parquet` 数据索引。
-- E 核、整机多副本、系统背景负载和数据集导出。
+- 阶段 1：`base` + `cache` 各 3 次重复，统计均值和方差。
+- E 核 profile 的实采验证。
+- 整机多副本 profile；当前 `collect` 明确拒绝多副本。
+- 数据集导出 `features.parquet`、`labels.parquet`。
 
-迁移说明：当前 `machines/magi_tp/compile_cfgs/` 和
-`machines/magi_tp/scripts/` 是早期占位目录，按
-[目录与配置](plan/03-layout-and-config.md) 迁移到新结构。
+### 快速开始
+
+```bash
+uv run perf-data build   --machine magi_tp --config gcc16_native_base --bench 505.mcf_r --size test
+uv run perf-data prepare --machine magi_tp --config gcc16_native_base --bench 505.mcf_r --size test
+uv run perf-data collect --machine magi_tp --profile single_p --config gcc16_native_base --bench 505.mcf_r --repeat 1 --group base
+uv run perf-data validate --run-id <run_id>
+uv run perf-data index
+```
 
 ## 文档索引
 

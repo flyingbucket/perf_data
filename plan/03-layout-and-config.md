@@ -64,7 +64,7 @@ data/
 `run_id` 为 `<UTC 时间戳>_<profile>_<event_group>_r<repeat>`，例如
 `20261129T194016Z_single_p_base_r01`。
 
-数据目录由 runner 显式生成，不能依赖脚本内部约定。所有路径和字段写入
+数据目录由 perf-data 显式生成，不能依赖脚本内部约定。所有路径和字段写入
 `schemas/`，并带 `schema_version`。
 
 ## SPEC 配置原则
@@ -123,7 +123,7 @@ events = [
 约束：
 
 - 事件名使用 perf 可接受的全名，P 核写 `cpu_core/...`，E 核写 `cpu_atom/...`。
-- 组内事件数由 runner 按 PMU 可用计数器数校验，超过则拒绝运行。
+- 组内事件数由 perf-data 按 PMU 可用计数器数校验，超过则拒绝运行。
 - 需要记录的事件组文件哈希写入 `meta.json`。
 - 同一事件组在不同机器上可以使用不同事件定义，但组名保持一致，便于查询。
 

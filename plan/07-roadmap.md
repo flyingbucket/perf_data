@@ -2,6 +2,8 @@
 
 ## 阶段 0：骨架
 
+状态：已完成（2026-11-29）。`505.mcf_r` 的 `base`、`cache` 各有 1 个 valid run。
+
 内容：
 
 - 建立 `machines/magi_tp/machine.toml`、SPEC 配置目录、事件组和 profile。
@@ -15,6 +17,12 @@
 - `perf-data prepare` 能输出真实 argv 和工作目录。
 - `perf-data collect` 能生成符合 schema 的 run 目录。
 - 编译失败、运行失败、校验失败都有明确错误信息。
+
+阶段 0 限制：
+
+- 每次采集只支持一个 benchmark 命令，即单副本。
+- 多副本 profile 已定义，但 `collect` 会拒绝运行。
+- 系统采样已包含 CPU、内存、load、频率、温度、RAPL。
 
 ## 阶段 1：单核基线
 

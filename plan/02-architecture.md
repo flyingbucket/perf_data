@@ -72,7 +72,7 @@ data/raw/<machine>/<spec_config>/<bench>/<size>/<run_id>/
 - 任一环节失败，run 标记为 invalid，保留现场，不删除。
 - 采集前必须有一次无 perf 的正确性运行，或复用已有 run 的校验结果。
 - 同一物理核上不允许并发两个采集任务；并发只允许发生在不同核或不同机器。
-- 事件组容量、affinity 合法性、profile 引用关系由 runner 校验，不靠人工记忆。
+- 事件组容量、affinity 合法性、profile 引用关系由 perf-data 校验，不靠人工记忆。
 
 ## 失败处理
 

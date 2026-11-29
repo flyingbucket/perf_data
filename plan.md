@@ -35,4 +35,9 @@
 
 ## 当前阶段
 
-阶段 0：骨架。环境验证已完成，`perf-data` CLI、schema 和机器配置待实现。
+阶段 0 已完成（2026-11-29）。
+
+已实现 `perf-data` 的 `build`、`prepare`、`collect`、`validate`、`index`，
+以及 `machines/magi_tp/` 配置和 `schemas/`。
+
+下一步进入阶段 1：单 P 核、`test` 规模、`base` 和 `cache` 事件组各 3 次重复。
