@@ -1,0 +1,324 @@
+"""SPEC CPU integration: runcpu actions and specinvoke parsing."""
+
+from __future__ import annotations
+
+import re
+import shlex
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+from .config import MachineConfig, spec_config_path, spec_label
+
+
+class SpecError(RuntimeError):
+    """Raised when a SPEC action fails or its plan cannot be parsed."""
+
+
+@dataclass(frozen=True)
+class CommandResult:
+    argv: list[str]
+    cwd: Path
+    returncode: int
+    stdout: str
+    stderr: str
+
+    @property
+    def tail(self) -> str:
+        """Return the last useful lines of combined output."""
+
+        lines = [line for line in (self.stdout + self.stderr).splitlines() if line.strip()]
+        return "\n".join(lines[-12:])
+
+
+@dataclass(frozen=True)
+class SpecCommand:
+    """One benchmark invocation parsed from specinvoke output."""
+
+    argv: list[str]
+    cwd: Path
+    raw: str
+    stdin: Path | None = None
+    stdout: Path | None = None
+    stderr: Path | None = None
+    stderr_append: bool = False
+    stdout_append: bool = False
+
+    def with_outputs(self, stdout: Path, stderr: Path) -> "SpecCommand":
+        return SpecCommand(
+            argv=list(self.argv),
+            cwd=self.cwd,
+            raw=self.raw,
+            stdin=self.stdin,
+            stdout=stdout,
+            stderr=stderr,
+            stderr_append=False,
+            stdout_append=False,
+        )
+
+
+_REDIRECT = re.compile(r"^(2?>>?|<)(.+)$")
+
+
+def spec_root(machine: MachineConfig) -> Path:
+    return Path(machine.spec_root).resolve()
+
+
+def _tool(root: Path, name: str) -> Path:
+    path = root / "bin" / name
+    if not path.is_file():
+        raise FileNotFoundError(f"SPEC tool not found: {path}")
+    return path
+
+
+def _runcpu_argv(
+    machine_name: str,
+    config: str,
+    action: str,
+    bench: str,
+    size: str,
+    tune: str,
+    copies: int,
+) -> tuple[list[str], Path]:
+    cfg = spec_config_path(machine_name, config)
+    root = spec_root_for(machine_name)
+    argv = [
+        str(_tool(root, "runcpu")),
+        f"--config={cfg}",
+        f"--action={action}",
+        f"--tune={tune}",
+        f"--size={size}",
+        f"--copies={copies}",
+        bench,
+    ]
+    return argv, root
+
+
+def spec_root_for(machine_name: str, root: Path | None = None) -> Path:
+    from .config import load_machine, repo_root
+
+    machine = load_machine(machine_name, root or repo_root())
+    return spec_root(machine)
+
+
+def _run(argv: list[str], cwd: Path) -> CommandResult:
+    try:
+        completed = subprocess.run(
+            argv,
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError as exc:
+        raise SpecError(f"cannot start {argv[0]}: {exc}") from exc
+    return CommandResult(
+        argv=argv,
+        cwd=cwd,
+        returncode=completed.returncode,
+        stdout=completed.stdout,
+        stderr=completed.stderr,
+    )
+
+
+def run_action(
+    machine_name: str,
+    config: str,
+    action: str,
+    bench: str,
+    size: str,
+    tune: str = "base",
+    copies: int = 1,
+) -> CommandResult:
+    """Run a runcpu action and raise on failure."""
+
+    argv, cwd = _runcpu_argv(machine_name, config, action, bench, size, tune, copies)
+    result = _run(argv, cwd)
+    if result.returncode != 0:
+        raise SpecError(
+            f"runcpu --action={action} failed with rc={result.returncode}\n{result.tail}"
+        )
+    return result
+
+
+def build(
+    machine_name: str,
+    config: str,
+    bench: str,
+    size: str,
+    tune: str = "base",
+    copies: int = 1,
+) -> CommandResult:
+    return run_action(machine_name, config, "build", bench, size, tune, copies)
+
+
+def prepare(
+    machine_name: str,
+    config: str,
+    bench: str,
+    size: str,
+    tune: str = "base",
+    copies: int = 1,
+) -> CommandResult:
+    return run_action(machine_name, config, "runsetup", bench, size, tune, copies)
+
+
+def label_for(machine_name: str, config: str) -> str:
+    from .config import load_machine, repo_root
+
+    machine = load_machine(machine_name, repo_root())
+    return spec_label(machine, spec_config_path(machine_name, config))
+
+
+def run_dir(
+    machine_name: str,
+    config: str,
+    bench: str,
+    size: str,
+    copies: int = 1,
+) -> Path:
+    root = spec_root_for(machine_name)
+    label = label_for(machine_name, config)
+    return root / "benchspec" / "CPU" / bench / "run" / f"run_base_{size}_{label}.{copies:04d}"
+
+
+def find_run_dir(
+    machine_name: str,
+    config: str,
+    bench: str,
+    size: str,
+    copies: int = 1,
+) -> Path:
+    """Find the prepared run directory, preferring the highest numbered one."""
+
+    expected = run_dir(machine_name, config, bench, size, copies)
+    if expected.is_dir():
+        return expected
+    root = spec_root_for(machine_name)
+    label = label_for(machine_name, config)
+    pattern = f"run_base_{size}_{label}.*"
+    candidates = sorted((root / "benchspec" / "CPU" / bench / "run").glob(pattern))
+    if not candidates:
+        raise FileNotFoundError(
+            f"no run directory for {bench} size={size} label={label} under "
+            f"{root / 'benchspec' / 'CPU' / bench / 'run'}; run prepare first"
+        )
+    return candidates[-1]
+
+
+def invoke(run_dir_path: Path, machine_name: str) -> list[SpecCommand]:
+    """Run specinvoke -n -n in a run directory and parse the plan."""
+
+    root = spec_root_for(machine_name)
+    result = _run([str(_tool(root, "specinvoke")), "-n", "-n"], run_dir_path)
+    if result.returncode != 0:
+        raise SpecError(
+            f"specinvoke failed with rc={result.returncode} in {run_dir_path}\n{result.tail}"
+        )
+    commands = parse_specinvoke(result.stdout, run_dir_path)
+    if not commands:
+        raise SpecError(f"specinvoke produced no commands in {run_dir_path}")
+    return commands
+
+
+def parse_specinvoke(text: str, base_cwd: Path) -> list[SpecCommand]:
+    """Parse specinvoke -n -n output into concrete commands.
+
+    Only lines after a ``# Starting run for copy`` marker are considered, so the
+    environment dump printed by ``-n -n`` cannot be mistaken for commands.
+    """
+
+    commands: list[SpecCommand] = []
+    current_cwd = base_cwd
+    in_runs = False
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        if line.startswith("#"):
+            if "Starting run for copy" in line:
+                in_runs = True
+            continue
+        if not in_runs:
+            continue
+        if line.startswith("specinvoke exit:"):
+            break
+        if line.startswith("cd "):
+            target = _strip_quotes(line[3:].strip())
+            path = Path(target)
+            current_cwd = path if path.is_absolute() else (base_cwd / path)
+            current_cwd = current_cwd.resolve()
+            continue
+        commands.append(_parse_command(line, current_cwd))
+    return commands
+
+
+def _strip_quotes(value: str) -> str:
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+        return value[1:-1]
+    return value
+
+
+def _parse_command(line: str, cwd: Path) -> SpecCommand:
+    tokens = shlex.split(line)
+    argv: list[str] = []
+    stdin = stdout = stderr = None
+    stdout_append = stderr_append = False
+
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if token == "2>&1":
+            stderr = None
+            stderr_append = False
+            index += 1
+            continue
+        if token in (">", ">>", "2>", "2>>", "<"):
+            if index + 1 >= len(tokens):
+                raise SpecError(f"dangling redirection in specinvoke line: {line!r}")
+            target = tokens[index + 1]
+            if token == "<":
+                stdin = _resolve(cwd, target)
+            elif token.startswith("2"):
+                stderr = _resolve(cwd, target)
+                stderr_append = token == "2>>"
+            else:
+                stdout = _resolve(cwd, target)
+                stdout_append = token == ">>"
+            index += 2
+            continue
+        match = _REDIRECT.match(token)
+        if match:
+            operator, target = match.group(1), match.group(2)
+            if not target:
+                raise SpecError(f"dangling redirection in specinvoke line: {line!r}")
+            if operator == "<":
+                stdin = _resolve(cwd, target)
+            elif operator.startswith("2"):
+                stderr = _resolve(cwd, target)
+                stderr_append = operator == "2>>"
+            else:
+                stdout = _resolve(cwd, target)
+                stdout_append = operator == ">>"
+            index += 1
+            continue
+        argv.append(token)
+        index += 1
+
+    if not argv:
+        raise SpecError(f"no executable in specinvoke line: {line!r}")
+    return SpecCommand(
+        argv=argv,
+        cwd=cwd,
+        raw=line,
+        stdin=stdin,
+        stdout=stdout,
+        stderr=stderr,
+        stderr_append=stderr_append,
+        stdout_append=stdout_append,
+    )
+
+
+def _resolve(cwd: Path, target: str) -> Path:
+    path = Path(target)
+    return path if path.is_absolute() else (cwd / path).resolve()
