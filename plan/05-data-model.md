@@ -1,0 +1,159 @@
+# 05 数据模型
+
+## 原始计数数据
+
+每个 run 一个 `stat.csv`，长表，一个事件一行：
+
+```text
+schema_version, run_id, timestamp_mono_ns, event, value, unit,
+cpu, pid, tid, enabled_ns, running_ns, enabled_pct
+```
+
+字段：
+
+- `schema_version`：数据 schema 版本。
+- `run_id`：本次执行标识。
+- `timestamp_mono_ns`：`CLOCK_MONOTONIC_RAW` 时间戳，纳秒。
+- `event`：perf 事件全名，例如 `cpu_core/cycles/u`。
+- `value`：区间计数值。
+- `unit`：单位，通常为空或 `count`。
+- `cpu`、`pid`、`tid`：归属信息；按进程采集时可为空。
+- `enabled_ns`、`running_ns`：事件启用时间和实际计数时间。
+- `enabled_pct`：`running / enabled` 的百分比。
+
+绝对时间由 `meta.json` 中的 `start_utc`、`end_utc` 和
+`start_mono_ns` 换算，不在每行重复存储。
+
+## 系统背景负载
+
+每个 run 一个 `system.csv`：
+
+```text
+schema_version, timestamp_mono_ns, metric, value, unit
+```
+
+至少包括：
+
+```text
+cpu.user / cpu.system / cpu.idle / cpu.iowait
+mem.total / mem.available / mem.used
+vmstat.pgfault / vmstat.pgmajfault
+loadavg.1 / loadavg.5 / loadavg.15
+freq.cpuN_mhz
+thermal.cpuN_c
+rapl.pkg_uj
+imc.read_bytes / imc.write_bytes
+```
+
+采集频率默认 100 ms，与 `perf stat -I` 对齐。无法访问的指标不写 0，
+写 `null` 或在 `meta.json` 中标记为 unavailable。
+
+## meta.json
+
+每个 run 一个 `meta.json`，至少包含：
+
+```text
+schema_version
+run_id
+experiment_key
+status
+quality_flags
+
+machine:
+  hostname, cpu_model, topology, p_cores, e_cores,
+  numa_nodes, cache_sizes, pmu_names
+
+software:
+  kernel_version, perf_version, perf_event_paranoid,
+  governor, turbo, smt
+
+spec:
+  suite, version, config_name, label,
+  compiler, compiler_version, flags,
+  benchmark, size, tune
+
+run:
+  copies, threads, affinity, timeout_s, repeat
+
+perf:
+  event_group, event_group_hash, events, interval_ms,
+  enabled_min_pct
+
+timing:
+  start_utc, end_utc, duration_s,
+  start_mono_ns, end_mono_ns
+
+validation:
+  exit_code, timed_out, output_match, specdiff_path,
+  actual_cpus, cpu_migrations
+
+hashes:
+  binary_sha256, input_sha256, spec_config_sha256,
+  event_group_sha256, profile_sha256
+
+command:
+  argv, cwd, env_subset
+
+notes
+```
+
+`experiment_key` 由
+`machine + spec_config + benchmark + size + profile + repeat`
+组成，用于关联不同事件组的 run。
+
+## 索引
+
+`data/index.parquet` 至少包含：
+
+```text
+run_id, experiment_key, machine, spec_config, benchmark, suite,
+size, tune, copies, affinity, profile, event_group, repeat,
+status, quality_flags, enabled_min_pct,
+start_utc, end_utc, duration_s,
+perf_version, kernel_version, governor, turbo, smt, raw_path
+```
+
+索引只从 `meta.json` 和校验结果生成，不重新解析 perf 输出。
+
+## 特征
+
+`features.parquet` 分两种粒度：
+
+- 每个 run 一行：
+  - 总 cycles、instructions、IPC。
+  - cache reference/miss、L1/L2/LLC 分层指标。
+  - 分支数、分支误预测率。
+  - TLB 命中/缺失。
+  - 内存带宽、能耗。
+  - 运行时间、有效频率。
+- 每个时间区间一行：
+  - 键为 `run_id + timestamp_mono_ns`。
+  - 用于时间序列模型。
+
+跨事件组聚合时，以 `experiment_key` 为键，并增加：
+
+```text
+simultaneous = false
+source_run_ids = [...]
+```
+
+明确标记这些特征来自不同执行，不能当作同一时刻的联合观测。
+
+## 标签
+
+`labels.parquet` 与 run 或 experiment 对齐，至少包含：
+
+- 运行时间。
+- IPC。
+- 是否受带宽限制。
+- 瓶颈类别。
+- 迁移目标机器的运行时间，如果已知。
+
+派生标签的计算逻辑必须版本化，并记录输入 run 列表。
+
+## 版本化
+
+- 每种文件都带 `schema_version`。
+- `dataset_version` 标识一次导出，记录源 run、转换脚本版本和时间。
+- schema 变更必须升级版本，不兼容变更不能静默覆盖。
+- raw 数据永远不重写；修正只能生成新的 run 或新的 dataset version。

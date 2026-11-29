@@ -1,0 +1,166 @@
+# 03 目录与配置
+
+## 仓库结构
+
+```text
+.
+├── README.md                   # 项目概览、目标、架构、技术设计
+├── plan.md                     # 计划索引
+├── plan/                       # 详细设计文档
+│   ├── 01-goals-and-scope.md
+│   ├── 02-architecture.md
+│   ├── 03-layout-and-config.md
+│   ├── 04-runner-and-workflow.md
+│   ├── 05-data-model.md
+│   ├── 06-implementation.md
+│   ├── 07-roadmap.md
+│   └── 08-risks.md
+├── benchmark/                  # SPEC 套件安装位置，gitignore
+├── pyproject.toml              # Python 项目配置
+├── src/perf_data/              # 统一采集 CLI
+├── machines/                   # 每台机器的配置
+│   └── magi_tp/
+│       ├── machine.toml        # CPU 拓扑、P/E 核、NUMA、cache、PMU、默认 governor
+│       ├── spec/               # SPEC 编译配置，按“编译器+版本+选项”命名
+│       │   └── gcc16_native_base.cfg
+│       ├── events/             # perf 事件组
+│       │   ├── base.toml
+│       │   ├── cache.toml
+│       │   ├── tlb.toml
+│       │   ├── topdown.toml
+│       │   └── system.toml
+│       └── profiles/           # 运行剖面
+│           ├── single_p.toml
+│           ├── single_e.toml
+│           └── all_core.toml
+├── schemas/                    # meta.json、CSV、parquet schema
+└── data/                       # 生成的数据，gitignore
+```
+
+迁移说明：`machines/magi_tp/compile_cfgs/` 和 `machines/magi_tp/scripts/`
+是早期占位目录。编译配置迁移到 `spec/`，逐 benchmark 脚本废弃，
+逻辑进入统一 CLI。
+
+## 数据目录
+
+```text
+data/
+├── raw/
+│   └── <machine>/<spec_config>/<bench>/<size>/<run_id>/
+│       ├── meta.json
+│       ├── stat.csv
+│       ├── system.csv
+│       ├── bench.stdout
+│       ├── bench.stderr
+│       ├── specdiff.txt
+│       └── run.log
+├── processed/
+│   └── <dataset_version>/
+│       ├── features.parquet
+│       └── labels.parquet
+└── index.parquet
+```
+
+`run_id` 为 `<UTC 时间戳>_<profile>_<event_group>_r<repeat>`，例如
+`20261129T194016Z_single_p_base_r01`。
+
+数据目录由 runner 显式生成，不能依赖脚本内部约定。所有路径和字段写入
+`schemas/`，并带 `schema_version`。
+
+## SPEC 配置原则
+
+- 一个 SPEC 编译配置对应一组“机器 + 编译器 + 编译选项”，不对应单个 benchmark。
+- 一个编译配置可以编译、运行多个 benchmark；选哪个 benchmark 由运行命令决定。
+- 换编译器、优化级别、`-march`、32/64 位时，新建编译配置和新 label。
+- `base` 使用统一编译选项；`peak` 的逐 benchmark 覆盖仍写在同一个 cfg 中。
+- 每台机器可以有多份编译配置，但同一个实验只使用其中一份。
+- 机器相关参数（P/E 核范围、NUMA、PMU 名称）放在 `machine.toml`，不写死在脚本里。
+- 事件组放在 `events/*.toml`，每组不超过该 PMU 的可用计数器数量。
+- 编译配置、label、编译器版本、完整 flags 写入 `meta.json` 并计算哈希。
+
+当前手工验证使用的 `benchmark/cpu2017/config/mytest.cfg` 不进入版本库。
+正式配置迁移到 `machines/magi_tp/spec/`。
+
+## machine.toml
+
+描述硬件和机器默认值：
+
+```toml
+schema_version = 1
+hostname = "MAGI-tp"
+cpu_model = "12th Gen Intel(R) Core(TM) i5-12500H"
+p_cores = [0, 1, 2, 3, 4, 5, 6, 7]
+e_cores = [8, 9, 10, 11, 12, 13, 14, 15]
+numa_nodes = 1
+l3_kib = 18432
+pmu_p = "cpu_core"
+pmu_e = "cpu_atom"
+default_governor = "performance"
+```
+
+说明：
+
+- `p_cores`、`e_cores` 使用逻辑 CPU 编号。
+- 混合架构必须显式区分两套 PMU。
+- 后续可增加 NUMA CPU 列表、cache 层级、允许的 governor、是否需要 root 等字段。
+
+## events/*.toml
+
+描述一个事件组：
+
+```toml
+schema_version = 1
+name = "base"
+pmu = "cpu_core"
+events = [
+  "cpu_core/cycles/",
+  "cpu_core/instructions/",
+  "cpu_core/branches/",
+  "cpu_core/branch-misses/",
+]
+```
+
+约束：
+
+- 事件名使用 perf 可接受的全名，P 核写 `cpu_core/...`，E 核写 `cpu_atom/...`。
+- 组内事件数由 runner 按 PMU 可用计数器数校验，超过则拒绝运行。
+- 需要记录的事件组文件哈希写入 `meta.json`。
+- 同一事件组在不同机器上可以使用不同事件定义，但组名保持一致，便于查询。
+
+## profiles/*.toml
+
+描述一次实验：
+
+```toml
+schema_version = 1
+name = "single_p"
+
+[run]
+size = "test"
+tune = "base"
+copies = 1
+affinity = [0]
+repeats = 3
+timeout_s = 300
+
+[perf]
+groups = ["base", "cache", "tlb"]
+interval_ms = 100
+```
+
+约束：
+
+- `profile` 只能引用已存在的 `machine.toml`、SPEC 配置和事件组。
+- 单核 profile 的 `affinity` 只允许一个 P 核或一个 E 核。
+- 整机 profile 的 `copies` 必须与允许的 CPU 集合匹配。
+- 数据集采集只使用 `perf stat`，不启用 `perf record`。
+- `interval_ms` 默认 100，短于 10 需要评估采样开销。
+- 重复次数默认 3，正式采集按方差决定是否增加。
+
+## 命名约定
+
+- 机器目录使用小写主机名，例如 `magi_tp`。
+- SPEC 配置名包含编译器、版本、调优和关键选项，例如 `gcc16_native_base`。
+- 事件组名表达用途，例如 `base`、`cache`、`tlb`、`topdown`、`system`。
+- profile 名表达并行度和绑核，例如 `single_p`、`single_e`、`all_core`。
+- 任何会改变实验语义的配置变化都必须更换 label 或产生新哈希。
