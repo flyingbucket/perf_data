@@ -112,6 +112,7 @@ class RunSection(BaseModel):
     affinity: list[int]
     repeats: int = 3
     timeout_s: int = 300
+    governor: str | None = None
 
     @field_validator("copies", "repeats")
     @classmethod
