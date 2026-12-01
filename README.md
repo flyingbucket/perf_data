@@ -204,6 +204,8 @@ uv run perf-data list --benchmark 505.mcf_r --group base
 
 ## 文档索引
 
+- [数据 schema](docs/data-schema.md)
+- [CLI 子命令](docs/cli.md)
 - [计划总览](plan.md)
 - [目标与范围](plan/01-goals-and-scope.md)
 - [总体架构](plan/02-architecture.md)

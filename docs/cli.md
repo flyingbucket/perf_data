@@ -1,0 +1,680 @@
+# perf-data 子命令
+
+统一入口：
+
+```bash
+uv run perf-data <command> [options]
+```
+
+如果项目已安装为可执行命令，也可以直接用：
+
+```bash
+perf-data <command> [options]
+```
+
+## 1. 全局参数
+
+```text
+--root <path>
+```
+
+指定仓库根目录。默认自动查找包含 `pyproject.toml` 和 `machines/` 的目录。
+
+`--root` 是全局参数，必须放在子命令之前：
+
+```bash
+uv run perf-data --root /home/flyingbucket/CODE/perf_data index
+```
+
+不能写成：
+
+```bash
+uv run perf-data index --root /home/flyingbucket/CODE/perf_data
+```
+
+## 2. 配置解析
+
+大多数命令需要这些配置：
+
+```text
+machines/<machine>/machine.toml
+machines/<machine>/spec/<config>.cfg
+machines/<machine>/events/<group>.toml
+machines/<machine>/profiles/<profile>.toml
+```
+
+示例：
+
+```text
+machines/magi_tp/machine.toml
+machines/magi_tp/spec/gcc16_native_base.cfg
+machines/magi_tp/events/base.toml
+machines/magi_tp/profiles/single_p.toml
+```
+
+`--machine` 是目录名，不是 hostname。
+
+`--config` 是 `.cfg` 文件名去掉后缀：
+
+```text
+--config gcc16_native_base
+→ machines/magi_tp/spec/gcc16_native_base.cfg
+```
+
+`--profile` 是 profile 文件名去掉 `.toml`：
+
+```text
+--profile single_p
+→ machines/magi_tp/profiles/single_p.toml
+```
+
+## 3. `detect-machine`
+
+探测本机硬件，生成 `machine.toml`。
+
+```bash
+uv run perf-data detect-machine [options]
+```
+
+选项：
+
+| 选项 | 说明 |
+|---|---|
+| `--name <name>` | 指定机器目录名 |
+| `--spec-root <path>` | 指定 SPEC 安装路径 |
+| `--write` | 写入 `machines/<machine_id>/machine.toml` |
+| `--force` | 允许覆盖指纹不同的配置 |
+
+默认不写文件，只把 TOML 打印到 stdout。
+
+默认机器名由 hostname 推导：
+
+```text
+MAGI-tp                  → magi_tp
+localhost.localdomain    → localhost_localdomain
+```
+
+### 示例
+
+只查看探测结果：
+
+```bash
+uv run perf-data detect-machine
+```
+
+写入配置：
+
+```bash
+uv run perf-data detect-machine --write
+```
+
+指定机器名和 SPEC 路径：
+
+```bash
+uv run perf-data detect-machine \
+  --name lab01 \
+  --spec-root /opt/cpu2017 \
+  --write
+```
+
+强制覆盖：
+
+```bash
+uv run perf-data detect-machine --force --write
+```
+
+hostname 冲突时，默认会自动追加硬件指纹前 8 位：
+
+```text
+magi_tp-79860928
+```
+
+`spec_root` 取值顺序：
+
+```text
+--spec-root
+$SPEC
+benchmark/cpu2017
+```
+
+## 4. `build`
+
+调用 SPEC `runcpu --action=build` 编译 benchmark。
+
+```bash
+uv run perf-data build \
+  --machine <machine> \
+  --config <config> \
+  --bench <benchmark> \
+  [--size <size>] \
+  [--tune <base|peak>] \
+  [--copies <n>]
+```
+
+选项：
+
+| 选项 | 默认值 | 说明 |
+|---|---|---|
+| `--machine` | 必填 | 机器目录名 |
+| `--config` | 必填 | SPEC 编译配置 |
+| `--bench` | 必填 | benchmark，例如 `505.mcf_r` |
+| `--size` | `test` | SPEC 输入规模 |
+| `--tune` | `base` | `base` 或 `peak` |
+| `--copies` | `1` | 编译副本数 |
+
+行为：
+
+- 调用 `benchmark/cpu2017/bin/runcpu`。
+- 在 SPEC 根目录执行。
+- 日志写入：
+
+```text
+data/prepared/<machine>/<config>/<bench>/<size>/build.log
+```
+
+### 示例
+
+```bash
+uv run perf-data build \
+  --machine magi_tp \
+  --config gcc16_native_base \
+  --bench 505.mcf_r \
+  --size test
+```
+
+成功输出：
+
+```text
+build ok: 505.mcf_r size=test tune=base
+log: .../data/prepared/magi_tp/gcc16_native_base/505.mcf_r/test/build.log
+```
+
+## 5. `prepare`
+
+调用 SPEC `runcpu --action=runsetup`，生成 run 目录和 `speccmds.cmd`。
+
+```bash
+uv run perf-data prepare \
+  --machine <machine> \
+  --config <config> \
+  --bench <benchmark> \
+  [--size <size>] \
+  [--tune <base|peak>] \
+  [--copies <n>]
+```
+
+参数与 `build` 相同。
+
+行为：
+
+- 生成 SPEC run 目录：
+
+```text
+benchspec/CPU/<bench>/run/run_base_<size>_<label>.<copy_index:04d>
+```
+
+示例：
+
+```text
+benchmark/cpu2017/benchspec/CPU/505.mcf_r/run/run_base_test_mytest-m64.0000
+```
+
+- 日志写入：
+
+```text
+data/prepared/<machine>/<config>/<bench>/<size>/runsetup.log
+```
+
+- 打印 run 目录和实际命令。
+
+### 示例
+
+```bash
+uv run perf-data prepare \
+  --machine magi_tp \
+  --config gcc16_native_base \
+  --bench 505.mcf_r \
+  --size test
+```
+
+输出类似：
+
+```text
+runsetup ok: 505.mcf_r size=test tune=base
+log: .../runsetup.log
+run dir: .../run_base_test_mytest-m64.0000
+argv: ['../run_base_test_mytest-m64.0000/mcf_r_base.mytest-m64', 'inp.in']
+cwd:  .../run_base_test_mytest-m64.0000
+```
+
+`collect` 之前必须先有可用的 run 目录。
+
+## 6. `collect`
+
+执行 benchmark，按事件组采集 `perf stat` 时间序列。
+
+```bash
+uv run perf-data collect \
+  --machine <machine> \
+  --profile <profile> \
+  --config <config> \
+  --bench <benchmark> \
+  [options]
+```
+
+必填选项：
+
+| 选项 | 说明 |
+|---|---|
+| `--machine` | 机器目录名 |
+| `--profile` | profile 名称 |
+| `--config` | SPEC 编译配置 |
+| `--bench` | benchmark |
+
+可选选项：
+
+| 选项 | 说明 |
+|---|---|
+| `--repeat <n>` | 覆盖 profile 的重复次数 |
+| `--group <name>` | 只采集指定事件组，可重复或逗号分隔；名称必须在 profile 中定义 |
+| `--dry-run` | 只打印计划，不执行 |
+| `--keep-going` | 某个 run invalid 后继续 |
+| `--skip-correctness` | 跳过无 perf 的正确性预跑 |
+
+注意：`collect` 没有 `--size`、`--tune`、`--copies`。这些值来自 profile：
+
+```text
+profile.run.size
+profile.run.tune
+profile.run.copies
+profile.run.affinity
+profile.run.repeats
+profile.run.timeout_s
+```
+
+### 执行流程
+
+```text
+1. 加载 machine、profile、events、SPEC 配置
+2. 校验 affinity CPU 是否在 machine 中
+3. 校验事件组 PMU 是否匹配 CPU 组
+4. 查找 prepare 生成的 run 目录
+5. 执行 specinvoke -n -n，解析实际命令
+6. 如未跳过，先跑一次无 perf 的正确性检查
+7. 生成 batch_id
+8. 按 repeat 和 event group 逐个执行
+9. 写 raw 文件
+10. 校验并写 meta.json
+11. 打印每个 run 的状态
+```
+
+实际执行命令：
+
+```bash
+taskset -c <affinity> \
+  perf stat -I <interval_ms> -x, -o stat.perf.csv \
+  -e <events> \
+  -- <benchmark argv>
+```
+
+### 输出目录
+
+```text
+data/raw/<machine>/<config>/<bench>/<size>/<run_id>/
+```
+
+`run_id`：
+
+```text
+<batch_id>_<profile>_<event_group>_r<repeat>
+```
+
+示例：
+
+```text
+20261129T125824Z_single_p_cache_r01
+```
+
+### 示例
+
+只打印计划：
+
+```bash
+uv run perf-data collect \
+  --machine magi_tp \
+  --profile single_p \
+  --config gcc16_native_base \
+  --bench 505.mcf_r \
+  --repeat 1 \
+  --dry-run
+```
+
+采集单个事件组：
+
+```bash
+uv run perf-data collect \
+  --machine magi_tp \
+  --profile single_p \
+  --config gcc16_native_base \
+  --bench 505.mcf_r \
+  --repeat 1 \
+  --group base
+```
+
+采集两个事件组：
+
+```bash
+uv run perf-data collect \
+  --machine magi_tp \
+  --profile single_p \
+  --config gcc16_native_base \
+  --bench 505.mcf_r \
+  --group base \
+  --group cache
+```
+
+也可以写成：
+
+```bash
+uv run perf-data collect \
+  --machine magi_tp \
+  --profile single_p \
+  --config gcc16_native_base \
+  --bench 505.mcf_r \
+  --group base,cache
+```
+
+使用 profile 默认重复次数：
+
+```bash
+uv run perf-data collect \
+  --machine magi_tp \
+  --profile single_p \
+  --config gcc16_native_base \
+  --bench 505.mcf_r
+```
+
+某个 run invalid 后继续：
+
+```bash
+uv run perf-data collect \
+  --machine magi_tp \
+  --profile single_p \
+  --config gcc16_native_base \
+  --bench 505.mcf_r \
+  --keep-going
+```
+
+### 失败行为
+
+- run 目录已存在时拒绝覆盖。
+- 正确性预跑失败时，整个 collect 中止。
+- 默认遇到第一个 invalid run 后停止后续 run。
+- `--keep-going` 只影响 invalid，不影响启动错误。
+- 当前只支持单副本、单 CPU。多副本 profile 会被拒绝。
+- 事件组 PMU 与目标 CPU 不匹配时拒绝启动。
+
+### 退出码
+
+```text
+0  所有 run 都不是 invalid
+1  至少一个 run 是 invalid
+2  参数、配置或执行错误
+```
+
+## 7. `validate`
+
+重新校验已有 run，并更新它的 `meta.json`。
+
+```bash
+uv run perf-data validate --run-id <run_id>
+```
+
+行为：
+
+- 在 `data/raw/**/<run_id>/meta.json` 中查找 run。
+- 从 `meta.run.profile` 加载当前 profile。
+- 重新执行校验规则。
+- 更新 `meta.status` 和 `meta.quality_flags`。
+- 不重新运行 benchmark。
+
+### 示例
+
+```bash
+uv run perf-data validate \
+  --run-id 20261129T125824Z_single_p_cache_r01
+```
+
+输出：
+
+```text
+valid   20261129T125824Z_single_p_cache_r01
+```
+
+带警告时：
+
+```text
+warn    20261129T125824Z_single_p_cache_r01 flags=multiplexing
+```
+
+`run_id` 在 raw 目录中必须唯一。重复 ID 会报错。
+
+## 8. `index`
+
+重建 run 级索引。
+
+```bash
+uv run perf-data index
+```
+
+行为：
+
+- 扫描 `data/raw/**/meta.json`。
+- 从 `stat.csv` 提取 run 级特征。
+- 全量写入 `data/index.parquet`。
+- 不修改 raw。
+
+### 示例
+
+```bash
+uv run perf-data index
+```
+
+输出：
+
+```text
+wrote .../data/index.parquet (9 runs)
+```
+
+## 9. `summary`
+
+重建重复统计汇总。
+
+```bash
+uv run perf-data summary
+```
+
+行为：
+
+- 直接扫描 `data/raw/**/meta.json`。
+- 不读取旧的 `index.parquet`。
+- 按 `machine + spec_config + benchmark + size + profile + event_group + batch_id` 分组。
+- 写入 `data/summary.parquet`。
+- 打印主要统计列。
+
+### 示例
+
+```bash
+uv run perf-data summary
+```
+
+输出：
+
+```text
+wrote .../data/summary.parquet (4 groups)
+```
+
+随后打印：
+
+```text
+benchmark  profile  event_group  batch_id  runs  valid_runs
+505.mcf_r  single_p base         ...       3     3
+505.mcf_r  single_p cache        ...       3     3
+```
+
+## 10. `list`
+
+查询 `data/index.parquet`。
+
+```bash
+uv run perf-data list [filters]
+```
+
+过滤器：
+
+| 选项 | 说明 |
+|---|---|
+| `--benchmark <name>` | 按 benchmark 过滤 |
+| `--profile <name>` | 按 profile 过滤 |
+| `--group <name>` | 按事件组过滤 |
+| `--status <status>` | 按 `valid`、`warn`、`invalid` 过滤 |
+| `--batch <id>` | 按 batch_id 过滤 |
+
+过滤是精确匹配。
+
+`list` 需要先运行 `index`。没有索引时返回错误：
+
+```text
+error: index not found: .../data/index.parquet; run perf-data index first
+```
+
+### 示例
+
+列出所有 run：
+
+```bash
+uv run perf-data list
+```
+
+按 benchmark 过滤：
+
+```bash
+uv run perf-data list --benchmark 505.mcf_r
+```
+
+按事件组过滤：
+
+```bash
+uv run perf-data list --group base
+```
+
+按状态过滤：
+
+```bash
+uv run perf-data list --status valid
+```
+
+按批次过滤：
+
+```bash
+uv run perf-data list --batch 20261129T130926Z
+```
+
+组合过滤：
+
+```bash
+uv run perf-data list \
+  --benchmark 505.mcf_r \
+  --profile single_p \
+  --group cache \
+  --status valid
+```
+
+输出列：
+
+```text
+run_id
+benchmark
+profile
+event_group
+batch_id
+repeat
+status
+ipc
+branch_miss_rate
+l1_miss_rate
+duration_s
+enabled_min_pct
+```
+
+## 11. 完整流程
+
+```bash
+# 1. 可选：设置 SPEC 环境，仅影响手动 SPEC 命令
+source benchmark/cpu2017/shrc
+
+# 2. 探测机器配置
+uv run perf-data detect-machine --write
+
+# 3. 编译
+uv run perf-data build \
+  --machine magi_tp \
+  --config gcc16_native_base \
+  --bench 505.mcf_r \
+  --size test
+
+# 4. 生成 run 目录
+uv run perf-data prepare \
+  --machine magi_tp \
+  --config gcc16_native_base \
+  --bench 505.mcf_r \
+  --size test
+
+# 5. 先看采集计划
+uv run perf-data collect \
+  --machine magi_tp \
+  --profile single_p \
+  --config gcc16_native_base \
+  --bench 505.mcf_r \
+  --repeat 1 \
+  --dry-run
+
+# 6. 正式采集
+uv run perf-data collect \
+  --machine magi_tp \
+  --profile single_p \
+  --config gcc16_native_base \
+  --bench 505.mcf_r \
+  --repeat 3
+
+# 7. 重建索引和汇总
+uv run perf-data index
+uv run perf-data summary
+
+# 8. 查询
+uv run perf-data list --benchmark 505.mcf_r --status valid
+```
+
+`perf-data` 不依赖 `source shrc`。它从 `machine.toml` 的 `spec_root` 定位
+`runcpu` 和 `specinvoke`。`source shrc` 只用于手动执行 SPEC 工具。
+
+## 12. 退出码
+
+| 退出码 | 含义 |
+|---|---|
+| `0` | 成功 |
+| `1` | `collect` 或 `validate` 发现 invalid run |
+| `2` | 参数错误、配置缺失、运行错误、索引缺失 |
+
+`collect --dry-run` 成功时返回 `0`。
+
+## 13. 注意事项
+
+- `collect` 前必须执行 `prepare`。
+- `collect` 不会覆盖已有 run 目录。
+- `collect` 默认先做一次无 perf 的正确性检查。
+- `--skip-correctness` 会减少数据可信度，只在明确知道原因时使用。
+- 手动进入 SPEC run 目录时，只用 `specinvoke -n -n` 预览命令。
+- 直接运行 `specinvoke` 会真正执行 benchmark。
+- `data/raw` 是不可变层。删除前先归档。
+- `index` 和 `summary` 可以随时重建，不需要保留旧 parquet。

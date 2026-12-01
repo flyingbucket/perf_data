@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.invalid/perf-data/stat.schema.json",
   "title": "perf stat long CSV",
-  "description": "One row per event per interval. Stored as stat.csv, no header.",
+  "description": "One row per event per interval. Stored as stat.csv with a header.",
   "type": "object",
   "x-format": "csv",
   "x-header": true,
