@@ -27,7 +27,9 @@ class CommandResult:
     def tail(self) -> str:
         """Return the last useful lines of combined output."""
 
-        lines = [line for line in (self.stdout + self.stderr).splitlines() if line.strip()]
+        lines = [
+            line for line in (self.stdout + self.stderr).splitlines() if line.strip()
+        ]
         return "\n".join(lines[-12:])
 
 

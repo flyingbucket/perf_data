@@ -79,7 +79,9 @@ def validate_run(
         for row in rows:
             by_event.setdefault(_base_event(row.event), []).append(row.value)
         not_counted = sorted(
-            event for event, values in by_event.items() if all(value is None for value in values)
+            event
+            for event, values in by_event.items()
+            if all(value is None for value in values)
         )
         if not_counted:
             warn("event_not_counted")
@@ -104,7 +106,9 @@ def validate_run(
             "output_match": validation["output_match"],
             "enabled_min_pct": enabled_min,
             "event_rows": len(rows),
-            "missing_events": missing if stat_path.is_file() and rows else expected_events,
+            "missing_events": missing
+            if stat_path.is_file() and rows
+            else expected_events,
         },
     )
 

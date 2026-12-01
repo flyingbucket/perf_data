@@ -273,7 +273,13 @@ def _parse_size_kib(text: str) -> int | None:
 
 def _governor(sys_root: Path) -> str | None:
     text = _read_text(
-        sys_root / "devices" / "system" / "cpu" / "cpu0" / "cpufreq" / "scaling_governor"
+        sys_root
+        / "devices"
+        / "system"
+        / "cpu"
+        / "cpu0"
+        / "cpufreq"
+        / "scaling_governor"
     )
     return text.strip() or None
 
@@ -282,7 +288,12 @@ def _smt(sys_root: Path, cpus: list[int]) -> bool | None:
     if not cpus:
         return None
     text = _read_text(
-        sys_root / "devices" / "system" / "cpu" / f"cpu{cpus[0]}" / "topology"
+        sys_root
+        / "devices"
+        / "system"
+        / "cpu"
+        / f"cpu{cpus[0]}"
+        / "topology"
         / "thread_siblings_list"
     )
     if not text.strip():
@@ -294,7 +305,12 @@ def _max_mhz(sys_root: Path, cpus: list[int]) -> int | None:
     values = []
     for cpu in cpus:
         text = _read_text(
-            sys_root / "devices" / "system" / "cpu" / f"cpu{cpu}" / "cpufreq"
+            sys_root
+            / "devices"
+            / "system"
+            / "cpu"
+            / f"cpu{cpu}"
+            / "cpufreq"
             / "cpuinfo_max_freq"
         )
         if text.strip():

@@ -26,7 +26,9 @@ class SystemSampler:
     _last_cpu: dict[str, tuple[int, ...]] | None = None
 
     def start(self) -> None:
-        self._thread = threading.Thread(target=self._loop, name="system-sampler", daemon=True)
+        self._thread = threading.Thread(
+            target=self._loop, name="system-sampler", daemon=True
+        )
         self._thread.start()
 
     def stop(self) -> None:
@@ -69,7 +71,10 @@ class SystemSampler:
         current = tuple(int(value) for value in fields[1:8])
         result: dict[str, tuple[float | None, str]] = {}
         if self._last_cpu is not None:
-            deltas = [now - before for now, before in zip(current, self._last_cpu["cpu"], strict=True)]
+            deltas = [
+                now - before
+                for now, before in zip(current, self._last_cpu["cpu"], strict=True)
+            ]
             total = sum(deltas)
             if total > 0:
                 names = ["user", "nice", "system", "idle", "iowait", "irq", "softirq"]
@@ -98,7 +103,10 @@ class SystemSampler:
         available = result.get("mem.available", (0, "KiB"))[0]
         if total:
             result["mem.used"] = (total - available, "KiB")
-            result["mem.used_pct"] = (round((total - available) * 100.0 / total, 3), "pct")
+            result["mem.used_pct"] = (
+                round((total - available) * 100.0 / total, 3),
+                "pct",
+            )
         return result
 
     def _read_loadavg(self) -> dict[str, tuple[float, str]]:
@@ -134,7 +142,9 @@ class SystemSampler:
         for domain in sorted(Path("/sys/class/powercap").glob("intel-rapl:*")):
             if not (domain / "name").is_file():
                 continue
-            name = (_read_text(domain / "name", default="").strip() or domain.name).replace(" ", "_")
+            name = (
+                _read_text(domain / "name", default="").strip() or domain.name
+            ).replace(" ", "_")
             raw = _read_text(domain / "energy_uj", default="").strip()
             if raw.isdigit():
                 result[f"rapl.{name}_uj"] = (int(raw), "uJ")
@@ -144,12 +154,18 @@ class SystemSampler:
         self.output.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.output.with_suffix(self.output.suffix + ".tmp")
         with temporary.open("w", encoding="utf-8", newline="") as handle:
-            handle.write(
-                "schema_version,timestamp_mono_ns,metric,value,unit\n"
-            )
+            handle.write("schema_version,timestamp_mono_ns,metric,value,unit\n")
             writer = csv.writer(handle)
             for timestamp, metric, value, unit in self._rows:
-                writer.writerow([SCHEMA_VERSION, timestamp, metric, "" if value is None else value, unit])
+                writer.writerow(
+                    [
+                        SCHEMA_VERSION,
+                        timestamp,
+                        metric,
+                        "" if value is None else value,
+                        unit,
+                    ]
+                )
         temporary.replace(self.output)
 
 

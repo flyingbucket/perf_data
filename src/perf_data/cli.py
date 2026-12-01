@@ -57,7 +57,10 @@ def _parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command")
 
-    for name, help_text in (("build", "compile a benchmark"), ("prepare", "prepare a SPEC run directory")):
+    for name, help_text in (
+        ("build", "compile a benchmark"),
+        ("prepare", "prepare a SPEC run directory"),
+    ):
         action = sub.add_parser(name, help=help_text)
         _spec_arguments(action)
 
@@ -66,15 +69,21 @@ def _parser() -> argparse.ArgumentParser:
     collect_parser.add_argument("--profile", required=True)
     collect_parser.add_argument("--config", required=True)
     collect_parser.add_argument("--bench", required=True)
-    collect_parser.add_argument("--repeat", type=int, default=None, help="override profile repeats")
+    collect_parser.add_argument(
+        "--repeat", type=int, default=None, help="override profile repeats"
+    )
     collect_parser.add_argument(
         "--group",
         action="append",
         default=None,
         help="event group to collect; repeatable or comma-separated",
     )
-    collect_parser.add_argument("--dry-run", action="store_true", help="print the plan only")
-    collect_parser.add_argument("--keep-going", action="store_true", help="continue after invalid runs")
+    collect_parser.add_argument(
+        "--dry-run", action="store_true", help="print the plan only"
+    )
+    collect_parser.add_argument(
+        "--keep-going", action="store_true", help="continue after invalid runs"
+    )
     collect_parser.add_argument(
         "--skip-correctness",
         action="store_true",
@@ -94,9 +103,13 @@ def _parser() -> argparse.ArgumentParser:
         "--name", default=None, help="machine directory name (default: from hostname)"
     )
     detect_parser.add_argument(
-        "--spec-root", default=None, help="SPEC install path (default: $SPEC or benchmark/cpu2017)"
+        "--spec-root",
+        default=None,
+        help="SPEC install path (default: $SPEC or benchmark/cpu2017)",
     )
-    detect_parser.add_argument("--write", action="store_true", help="write machine.toml")
+    detect_parser.add_argument(
+        "--write", action="store_true", help="write machine.toml"
+    )
     detect_parser.add_argument(
         "--force", action="store_true", help="overwrite a different machine config"
     )
@@ -132,13 +145,7 @@ def _run_action(args: argparse.Namespace, action: str) -> int:
         args.copies,
     )
     log_dir = (
-        root
-        / "data"
-        / "prepared"
-        / args.machine
-        / args.config
-        / args.bench
-        / args.size
+        root / "data" / "prepared" / args.machine / args.config / args.bench / args.size
     )
     log_dir.mkdir(parents=True, exist_ok=True)
     log_path = log_dir / f"{action}.log"
@@ -161,9 +168,7 @@ def _run_action(args: argparse.Namespace, action: str) -> int:
     print(f"{action} ok: {args.bench} size={args.size} tune={args.tune}")
     print(f"log: {log_path}")
     if action == "runsetup":
-        run_dir = spec.find_run_dir(
-            args.machine, args.config, args.bench, args.size
-        )
+        run_dir = spec.find_run_dir(args.machine, args.config, args.bench, args.size)
         print(f"run dir: {run_dir}")
         for command in spec.invoke(run_dir, args.machine):
             print(f"argv: {command.argv}")
@@ -193,10 +198,7 @@ def _collect(args: argparse.Namespace) -> int:
         return 0
     for summary in summaries:
         flags = f" flags={','.join(summary.flags)}" if summary.flags else ""
-        print(
-            f"{summary.status:7s} {summary.run_id} "
-            f"{summary.duration_s:.2f}s{flags}"
-        )
+        print(f"{summary.status:7s} {summary.run_id} {summary.duration_s:.2f}s{flags}")
     return 0 if all(summary.status != "invalid" for summary in summaries) else 1
 
 
@@ -266,7 +268,10 @@ def _list(args: argparse.Namespace) -> int:
 
     path = (args.root or repo_root()) / "data" / "index.parquet"
     if not path.is_file():
-        print(f"error: index not found: {path}; run perf-data index first", file=sys.stderr)
+        print(
+            f"error: index not found: {path}; run perf-data index first",
+            file=sys.stderr,
+        )
         return 2
     frame = pl.read_parquet(path)
     filters = {

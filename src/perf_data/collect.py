@@ -246,7 +246,10 @@ def _execute(
     stderr_path = run_dir / "bench.stderr"
     timed_out = False
     allowed: list[int] = []
-    with stdout_path.open("wb") as stdout_handle, stderr_path.open("wb") as stderr_handle:
+    with (
+        stdout_path.open("wb") as stdout_handle,
+        stderr_path.open("wb") as stderr_handle,
+    ):
         stdin_handle = _open_stdin(command)
         try:
             process = subprocess.Popen(
@@ -267,7 +270,11 @@ def _execute(
         except subprocess.TimeoutExpired:
             timed_out = True
             _terminate(process)
-            returncode = process.returncode if process.returncode is not None else -signal.SIGKILL
+            returncode = (
+                process.returncode
+                if process.returncode is not None
+                else -signal.SIGKILL
+            )
     return CommandOutcome(
         returncode=returncode,
         timed_out=timed_out,
@@ -312,7 +319,9 @@ def _read_allowed_cpus(pid: int, expected: list[int]) -> list[int]:
     last: list[int] = []
     while True:
         try:
-            status = Path(f"/proc/{pid}/status").read_text(encoding="utf-8", errors="replace")
+            status = Path(f"/proc/{pid}/status").read_text(
+                encoding="utf-8", errors="replace"
+            )
         except OSError:
             return last
         for line in status.splitlines():
@@ -370,7 +379,11 @@ def _correctness_check(
             except subprocess.TimeoutExpired:
                 timed_out = True
                 _terminate(process)
-                returncode = process.returncode if process.returncode is not None else -signal.SIGKILL
+                returncode = (
+                    process.returncode
+                    if process.returncode is not None
+                    else -signal.SIGKILL
+                )
         match, detail = _compare_outputs(
             bundle, options.bench, command, profile, stdout_path
         )
@@ -435,7 +448,9 @@ def _check_outputs(
     if correctness is not None and not correctness["output_match"]:
         return False, None
     stdout_path = outcome.stdout_path
-    match, detail = _compare_outputs(bundle, options.bench, command, profile, stdout_path)
+    match, detail = _compare_outputs(
+        bundle, options.bench, command, profile, stdout_path
+    )
     specdiff_path = run_dir / "specdiff.txt"
     specdiff_path.write_text(detail or "", encoding="utf-8")
     return match, specdiff_path
@@ -482,7 +497,9 @@ def _compare_outputs(
     return all_match, "\n".join(details)
 
 
-def run_dir_relative(stdout_path: Path, command: SpecCommand, actual: str) -> Path | None:
+def run_dir_relative(
+    stdout_path: Path, command: SpecCommand, actual: str
+) -> Path | None:
     """Resolve an actual output: raw run file first, then SPEC working directory."""
 
     if actual == stdout_path.name:
@@ -544,7 +561,9 @@ def _build_meta(
 ) -> dict:
     profile = bundle.profile
     machine = bundle.machine
-    profile_path = machine_dir(options.machine, options.root) / "profiles" / f"{profile.name}.toml"
+    profile_path = (
+        machine_dir(options.machine, options.root) / "profiles" / f"{profile.name}.toml"
+    )
     return {
         "schema_version": SCHEMA_VERSION,
         "run_id": run_id,
@@ -570,7 +589,9 @@ def _build_meta(
                 profile.run.tune,
                 machine,
             ),
-            "label": spec_label(spec_config_path(options.machine, options.config, options.root)),
+            "label": spec_label(
+                spec_config_path(options.machine, options.config, options.root)
+            ),
         },
         "run": {
             "copies": profile.run.copies,
@@ -662,9 +683,7 @@ def _check_affinity(bundle: ConfigBundle, groups) -> None:
     known = set(machine.all_cpus())
     unknown = [cpu for cpu in profile.run.affinity if cpu not in known]
     if unknown:
-        raise CollectError(
-            f"affinity CPUs {unknown} are not listed in machine.toml"
-        )
+        raise CollectError(f"affinity CPUs {unknown} are not listed in machine.toml")
     if len(profile.run.affinity) > 1:
         raise CollectError(
             "collect supports one CPU at a time; multi-copy profiles are not implemented"

@@ -19,7 +19,9 @@ def _profile() -> Profile:
     )
 
 
-def _meta(enabled_pct: float = 100.0, exit_code: int = 0, timed_out: bool = False) -> dict:
+def _meta(
+    enabled_pct: float = 100.0, exit_code: int = 0, timed_out: bool = False
+) -> dict:
     return {
         "validation": {
             "exit_code": exit_code,

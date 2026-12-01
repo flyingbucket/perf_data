@@ -41,7 +41,9 @@ def _run(tmp_path: Path, repeat: int) -> Path:
     run_dir = tmp_path / f"data/raw/magi_tp/gcc/505.mcf_r/test/run-{repeat}"
     run_dir.mkdir(parents=True)
     run_id = f"run-{repeat}"
-    (run_dir / "meta.json").write_text(json.dumps(_meta(run_id, repeat)), encoding="utf-8")
+    (run_dir / "meta.json").write_text(
+        json.dumps(_meta(run_id, repeat)), encoding="utf-8"
+    )
     rows = [
         StatRow(
             timestamp_mono_ns=1,

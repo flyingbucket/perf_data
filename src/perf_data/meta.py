@@ -15,14 +15,18 @@ SCHEMA_VERSION = 1
 
 
 def software_state() -> dict[str, object]:
-    governor = _read_text("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor").strip()
+    governor = _read_text(
+        "/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"
+    ).strip()
     no_turbo = _read_text("/sys/devices/system/cpu/intel_pstate/no_turbo").strip()
     boost = _read_text("/sys/devices/system/cpu/cpufreq/boost").strip()
     smt = _read_text("/sys/devices/system/cpu/smt/active").strip()
     return {
         "kernel_version": platform.release(),
         "perf_version": _command_version(["perf", "--version"]),
-        "perf_event_paranoid": _read_text("/proc/sys/kernel/perf_event_paranoid").strip(),
+        "perf_event_paranoid": _read_text(
+            "/proc/sys/kernel/perf_event_paranoid"
+        ).strip(),
         "governor": governor or None,
         "turbo": _turbo_state(no_turbo, boost),
         "smt": {"1": "on", "0": "off"}.get(smt, smt or None),
@@ -113,7 +117,9 @@ def _turbo_state(no_turbo: str, boost: str) -> str | None:
 
 def _command_version(argv: list[str]) -> str | None:
     try:
-        completed = subprocess.run(argv, capture_output=True, text=True, check=False, timeout=10)
+        completed = subprocess.run(
+            argv, capture_output=True, text=True, check=False, timeout=10
+        )
     except (OSError, subprocess.SubprocessError):
         return None
     if completed.returncode != 0:
@@ -129,8 +135,6 @@ def _read_text(path: Path | str) -> str:
         return ""
 
 
-
-
 def _spec_flags(text: str) -> list[str]:
     flags: list[str] = []
     for line in text.splitlines():
@@ -141,7 +145,14 @@ def _spec_flags(text: str) -> list[str]:
         if not match:
             continue
         name, value = match.group(1), match.group(2).strip()
-        if name.upper() in {"COPTIMIZE", "CFLAGS", "CXXOPTIMIZE", "FOPTIMIZE", "FFLAGS", "LDFLAGS"}:
+        if name.upper() in {
+            "COPTIMIZE",
+            "CFLAGS",
+            "CXXOPTIMIZE",
+            "FOPTIMIZE",
+            "FFLAGS",
+            "LDFLAGS",
+        }:
             flags.append(f"{name}={value}")
     return flags
 
