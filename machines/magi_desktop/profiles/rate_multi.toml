@@ -1,0 +1,31 @@
+schema_version = 2
+name = "rate_multi"
+
+[workload]
+kind = "rate"
+parallel = "multi"
+copies = 8
+threads = 1
+
+[run]
+size = "test"
+tune = "base"
+affinity = [0, 1, 2, 3, 4, 5, 6, 7]
+repeats = 1
+timeout_s = 300
+
+[perf]
+groups = ["base", "tlb", "cache"]
+interval_ms = 100
+
+[validation]
+valid_pct = 99.0
+warn_pct = 90.0
+
+[[validation.outputs]]
+expected = "inp.out"
+actual = "bench.stdout"
+
+[[validation.outputs]]
+expected = "mcf.out"
+actual = "mcf.out"

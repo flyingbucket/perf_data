@@ -101,6 +101,24 @@ def test_detect_single_pmu(tmp_path: Path) -> None:
     ]
 
 
+def test_detect_cpu_pmu_without_cpus_file(tmp_path: Path) -> None:
+    sys_root = _fake_system(tmp_path, hybrid=False)
+    (sys_root / "bus/event_source/devices/cpu/cpus").unlink()
+    (sys_root / "devices/system/cpu/online").write_text("0-3\n", encoding="utf-8")
+
+    machine = detect(
+        tmp_path,
+        sys_root=sys_root,
+        cpuinfo_path=_cpuinfo(tmp_path),
+        hostname="MAGI-desktop",
+        spec_root="benchmark/cpu2017",
+    )
+    assert machine.machine_id == "magi_desktop"
+    assert [(group.name, group.cpus, group.pmu) for group in machine.core_groups] == [
+        ("all", [0, 1, 2, 3], "cpu")
+    ]
+
+
 def test_render_round_trip(tmp_path: Path) -> None:
     import tomllib
 

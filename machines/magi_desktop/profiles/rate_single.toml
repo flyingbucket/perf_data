@@ -1,0 +1,31 @@
+schema_version = 2
+name = "rate_single"
+
+[workload]
+kind = "rate"
+parallel = "single"
+copies = 1
+threads = 1
+
+[run]
+size = "test"
+tune = "base"
+affinity = [0]
+repeats = 3
+timeout_s = 300
+
+[perf]
+groups = ["base", "tlb", "cache"]
+interval_ms = 100
+
+[validation]
+valid_pct = 99.0
+warn_pct = 90.0
+
+[[validation.outputs]]
+expected = "inp.out"
+actual = "bench.stdout"
+
+[[validation.outputs]]
+expected = "mcf.out"
+actual = "mcf.out"

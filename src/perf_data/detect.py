@@ -178,6 +178,8 @@ def write_machine(machine: MachineConfig, root: Path, *, force: bool = False) ->
 def _core_groups(sys_root: Path, cpuinfo: str) -> list[CoreGroup]:
     pmus = _pmu_cpus(sys_root)
     if not pmus:
+        pmus = _implicit_cpu_pmu(sys_root)
+    if not pmus:
         raise ValueError("no CPU PMU with a non-empty 'cpus' file under sysfs")
 
     by_name = dict(pmus)
@@ -236,6 +238,35 @@ def _pmu_cpus(sys_root: Path) -> list[tuple[str, list[int]]]:
         if cpus:
             found.append((entry.name, cpus))
     return found
+
+
+def _implicit_cpu_pmu(sys_root: Path) -> list[tuple[str, list[int]]]:
+    """Fall back to online CPUs when a CPU PMU omits its ``cpus`` attribute.
+
+    Some AMD kernels expose ``/sys/bus/event_source/devices/cpu`` without a
+    ``cpus`` file. The PMU still applies to every online CPU.
+    """
+
+    base = sys_root / "bus" / "event_source" / "devices"
+    if not (base / "cpu").is_dir() and not (base / "cpu_core").is_dir():
+        return []
+    cpus = _online_cpus(sys_root)
+    if not cpus:
+        return []
+    name = "cpu" if (base / "cpu").is_dir() else "cpu_core"
+    return [(name, cpus)]
+
+
+def _online_cpus(sys_root: Path) -> list[int]:
+    cpu_base = sys_root / "devices" / "system" / "cpu"
+    for name in ("online", "present"):
+        try:
+            cpus = parse_cpu_list(_read_text(cpu_base / name))
+        except (OSError, ValueError):
+            continue
+        if cpus:
+            return cpus
+    return []
 
 
 def _cpu_model(cpuinfo: str) -> str:

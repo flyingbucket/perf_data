@@ -19,6 +19,10 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
+MACHINE_EXPLICIT=0
+if [[ -n "${MACHINE:-}" ]]; then
+    MACHINE_EXPLICIT=1
+fi
 MACHINE="${MACHINE:-magi_tp}"
 CONFIG="${CONFIG:-gcc16_native_base}"
 SIZE="${SIZE:-test}"
@@ -30,10 +34,10 @@ RATE_MULTI_BENCH="${RATE_MULTI_BENCH:-505.mcf_r}"
 SPEED_SINGLE_BENCH="${SPEED_SINGLE_BENCH:-605.mcf_s}"
 SPEED_MULTI_BENCH="${SPEED_MULTI_BENCH:-605.mcf_s}"
 
-RATE_SINGLE_PROFILE="${RATE_SINGLE_PROFILE:-rate_single_p}"
-RATE_MULTI_PROFILE="${RATE_MULTI_PROFILE:-rate_multi_p}"
-SPEED_SINGLE_PROFILE="${SPEED_SINGLE_PROFILE:-speed_single_p}"
-SPEED_MULTI_PROFILE="${SPEED_MULTI_PROFILE:-speed_multi_p}"
+RATE_SINGLE_PROFILE="${RATE_SINGLE_PROFILE:-}"
+RATE_MULTI_PROFILE="${RATE_MULTI_PROFILE:-}"
+SPEED_SINGLE_PROFILE="${SPEED_SINGLE_PROFILE:-}"
+SPEED_MULTI_PROFILE="${SPEED_MULTI_PROFILE:-}"
 
 RATE_SINGLE_REPEATS="${RATE_SINGLE_REPEATS:-3}"
 RATE_MULTI_REPEATS="${RATE_MULTI_REPEATS:-1}"
@@ -135,6 +139,35 @@ mkdir -p data/logs
 LOG="data/logs/collect_all_$(date -u +%Y%m%dT%H%M%SZ).log"
 exec > >(tee -a "$LOG") 2>&1
 
+if [[ $MACHINE_EXPLICIT -eq 0 ]]; then
+    step "detect machine id"
+    if detected="$(perf_data detect-machine 2>/dev/null)"; then
+        detected_id="$(printf '%s\n' "$detected" \
+            | sed -n 's/^machine_id = "\(.*\)"/\1/p')"
+        if [[ -n "$detected_id" ]]; then
+            MACHINE="$detected_id"
+            printf 'using detected machine id: %s\n' "$MACHINE"
+        fi
+    else
+        printf 'warning: detection failed; using %s\n' "$MACHINE"
+    fi
+fi
+
+if [[ $DETECT -eq 1 ]]; then
+    step "write machine config for $MACHINE"
+    perf_data detect-machine --name "$MACHINE" --write
+fi
+
+if [[ "$MACHINE" == "magi_tp" ]]; then
+    PROFILE_SUFFIX="_p"
+else
+    PROFILE_SUFFIX=""
+fi
+RATE_SINGLE_PROFILE="${RATE_SINGLE_PROFILE:-rate_single${PROFILE_SUFFIX}}"
+RATE_MULTI_PROFILE="${RATE_MULTI_PROFILE:-rate_multi${PROFILE_SUFFIX}}"
+SPEED_SINGLE_PROFILE="${SPEED_SINGLE_PROFILE:-speed_single${PROFILE_SUFFIX}}"
+SPEED_MULTI_PROFILE="${SPEED_MULTI_PROFILE:-speed_multi${PROFILE_SUFFIX}}"
+
 cat <<EOF
 perf-data serial collection
   root       $ROOT
@@ -142,14 +175,10 @@ perf-data serial collection
   config     $CONFIG
   size/tune  $SIZE / $TUNE
   groups     $EVENT_GROUPS
+  profiles   $RATE_SINGLE_PROFILE $RATE_MULTI_PROFILE $SPEED_SINGLE_PROFILE $SPEED_MULTI_PROFILE
   dry run    $DRY_RUN
   log        $LOG
 EOF
-
-if [[ $DETECT -eq 1 ]]; then
-    step "detect machine"
-    perf_data detect-machine --name "$MACHINE" --write
-fi
 
 if [[ $SKIP_BUILD -eq 0 && $DRY_RUN -eq 0 ]]; then
     step "build $RATE_SINGLE_BENCH (rate)"

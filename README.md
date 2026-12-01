@@ -289,6 +289,33 @@ scripts/collect_all.sh
 scripts/collect_all.sh --detect
 ```
 
+### 换机器
+
+脚本默认按主机名自动选择 `machines/<machine_id>/`。新机器第一次运行：
+
+```bash
+./scripts/collect_all.sh --detect --dry-run
+```
+
+`--detect` 读取 sysfs 和 `/proc/cpuinfo`，重写对应 `machine.toml`。
+`--dry-run` 只准备 run 目录并打印计划。
+
+注意：
+
+- 机器目录还需要 `events/`、`profiles/` 和 `spec/`。仓库已带
+  `magi_desktop`（AMD Ryzen 7 8700F）的一套配置。
+- 新机器未配置时，先复制一套同类配置，再改 `machine.toml`、事件组和绑核。
+- AMD 没有 Intel 的 `cpu_core`、`cpu_atom` PMU。`magi_desktop` 用不带前缀的
+  通用事件：`cycles`、`instructions`、`branches`、`branch-misses`、
+  `dTLB-load-misses`、`L1-dcache-loads`、`LLC-loads` 等。
+- 采集前先确认硬件事件可用：
+
+```bash
+perf stat -e cycles,instructions,branches,branch-misses -- sleep 0.2
+```
+
+如果这条命令失败，`perf stat -I` 采集也会失败，需要先修内核 perf 或权限。
+
 ### 完整运行命令
 
 脚本内部执行的就是下面这些命令。手动执行时，先编译两个 benchmark。

@@ -117,6 +117,14 @@ def test_load_bundle_resolves_groups() -> None:
     assert bundle.profile.workload.class_name == "rate_single"
 
 
+def test_amd_bundle_uses_generic_events() -> None:
+    bundle = load_bundle("magi_desktop", "rate_multi", "gcc16_native_base", REPO_ROOT)
+    assert bundle.profile.workload.class_name == "rate_multi"
+    assert bundle.profile.workload.copies == 8
+    assert bundle.events["base"].pmu == ""
+    assert bundle.events["base"].events[0] == "cycles"
+
+
 def test_spec_label_from_cfg() -> None:
     cfg = REPO_ROOT / "machines/magi_tp/spec/gcc16_native_base.cfg"
     assert spec_label(cfg) == "mytest-m64"
