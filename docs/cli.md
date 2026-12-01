@@ -692,8 +692,17 @@ enabled_min_pct
 
 ## 11. 完整流程
 
-四类负载的完整命令见仓库根目录 `README.md` 的“四类采集任务”一节。
-摘要：
+批量串行采集用 `scripts/collect_all.sh`：
+
+```bash
+scripts/collect_all.sh              # build + prepare + collect + index + summary
+scripts/collect_all.sh --dry-run    # 只准备目录并打印计划
+scripts/collect_all.sh --skip-build # 跳过编译
+scripts/collect_all.sh --only rate_single,speed_multi
+```
+
+脚本输出同时写入 `data/logs/collect_all_<UTC>.log`。四类负载的完整手动命令见
+仓库根目录 `README.md` 的“四类采集任务”一节。摘要：
 
 ```bash
 # 编译

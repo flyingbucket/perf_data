@@ -1,0 +1,196 @@
+#!/usr/bin/env bash
+# Run the full four-workload SPEC collection serially.
+#
+# Usage:
+#   scripts/collect_all.sh                 # build, prepare and collect for real
+#   scripts/collect_all.sh --dry-run       # prepare + print plans, no benchmark
+#   scripts/collect_all.sh --skip-build    # collect without recompiling
+#   scripts/collect_all.sh --only rate_single,speed_multi
+#   scripts/collect_all.sh --detect        # refresh machine.toml first
+#
+# Environment overrides:
+#   MACHINE=... CONFIG=... SIZE=... TUNE=... GROUPS=base,tlb,cache
+#   RATE_SINGLE_REPEATS=3 RATE_MULTI_REPEATS=1
+#   SPEED_SINGLE_REPEATS=3 SPEED_MULTI_REPEATS=1
+#   RATE_MULTI_COPIES=8 SPEED_MULTI_THREADS=8
+
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+MACHINE="${MACHINE:-magi_tp}"
+CONFIG="${CONFIG:-gcc16_native_base}"
+SIZE="${SIZE:-test}"
+TUNE="${TUNE:-base}"
+EVENT_GROUPS="${EVENT_GROUPS:-base,tlb,cache}"
+
+RATE_SINGLE_BENCH="${RATE_SINGLE_BENCH:-505.mcf_r}"
+RATE_MULTI_BENCH="${RATE_MULTI_BENCH:-505.mcf_r}"
+SPEED_SINGLE_BENCH="${SPEED_SINGLE_BENCH:-605.mcf_s}"
+SPEED_MULTI_BENCH="${SPEED_MULTI_BENCH:-605.mcf_s}"
+
+RATE_SINGLE_PROFILE="${RATE_SINGLE_PROFILE:-rate_single_p}"
+RATE_MULTI_PROFILE="${RATE_MULTI_PROFILE:-rate_multi_p}"
+SPEED_SINGLE_PROFILE="${SPEED_SINGLE_PROFILE:-speed_single_p}"
+SPEED_MULTI_PROFILE="${SPEED_MULTI_PROFILE:-speed_multi_p}"
+
+RATE_SINGLE_REPEATS="${RATE_SINGLE_REPEATS:-3}"
+RATE_MULTI_REPEATS="${RATE_MULTI_REPEATS:-1}"
+SPEED_SINGLE_REPEATS="${SPEED_SINGLE_REPEATS:-3}"
+SPEED_MULTI_REPEATS="${SPEED_MULTI_REPEATS:-1}"
+
+RATE_MULTI_COPIES="${RATE_MULTI_COPIES:-8}"
+SPEED_MULTI_THREADS="${SPEED_MULTI_THREADS:-8}"
+
+DRY_RUN=0
+SKIP_BUILD=0
+DETECT=0
+KEEP_GOING=0
+SKIP_CORRECTNESS=0
+BUILD_INDEX=1
+ONLY=""
+
+usage() {
+    sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --dry-run) DRY_RUN=1 ;;
+        --skip-build) SKIP_BUILD=1 ;;
+        --detect) DETECT=1 ;;
+        --keep-going) KEEP_GOING=1 ;;
+        --skip-correctness) SKIP_CORRECTNESS=1 ;;
+        --no-index) BUILD_INDEX=0 ;;
+        --only) ONLY="${2:-}"; shift ;;
+        --only=*) ONLY="${1#*=}" ;;
+        -h|--help) usage; exit 0 ;;
+        *) echo "error: unknown option: $1" >&2; usage >&2; exit 2 ;;
+    esac
+    shift
+done
+
+if [[ $DRY_RUN -eq 1 ]]; then
+    BUILD_INDEX=0
+fi
+
+selected() {
+    [[ -z "$ONLY" ]] && return 0
+    [[ ",$ONLY," == *",$1,"* ]]
+}
+
+step() {
+    printf '\n==> %s\n' "$*"
+}
+
+perf_data() {
+    uv run perf-data "$@"
+}
+
+collect_one() {
+    local class="$1"
+    local profile="$2"
+    local bench="$3"
+    local repeats="$4"
+    shift 4
+
+    selected "$class" || return 0
+
+    step "prepare $class: $bench ($*)"
+    perf_data prepare \
+        --machine "$MACHINE" \
+        --config "$CONFIG" \
+        --bench "$bench" \
+        --size "$SIZE" \
+        --tune "$TUNE" \
+        "$@"
+
+    local args=(
+        collect
+        --machine "$MACHINE"
+        --profile "$profile"
+        --config "$CONFIG"
+        --bench "$bench"
+        --repeat "$repeats"
+        --group "$EVENT_GROUPS"
+    )
+    [[ $DRY_RUN -eq 1 ]] && args+=(--dry-run)
+    [[ $KEEP_GOING -eq 1 ]] && args+=(--keep-going)
+    [[ $SKIP_CORRECTNESS -eq 1 ]] && args+=(--skip-correctness)
+
+    step "collect $class: $profile ($repeats repeat(s), groups=$EVENT_GROUPS)"
+    local rc=0
+    perf_data "${args[@]}" || rc=$?
+    if [[ $rc -ne 0 ]]; then
+        if [[ $rc -eq 1 && $KEEP_GOING -eq 1 ]]; then
+            printf 'warning: %s finished with invalid runs; continuing\n' "$class"
+        else
+            return "$rc"
+        fi
+    fi
+}
+
+mkdir -p data/logs
+LOG="data/logs/collect_all_$(date -u +%Y%m%dT%H%M%SZ).log"
+exec > >(tee -a "$LOG") 2>&1
+
+cat <<EOF
+perf-data serial collection
+  root       $ROOT
+  machine    $MACHINE
+  config     $CONFIG
+  size/tune  $SIZE / $TUNE
+  groups     $EVENT_GROUPS
+  dry run    $DRY_RUN
+  log        $LOG
+EOF
+
+if [[ $DETECT -eq 1 ]]; then
+    step "detect machine"
+    perf_data detect-machine --name "$MACHINE" --write
+fi
+
+if [[ $SKIP_BUILD -eq 0 && $DRY_RUN -eq 0 ]]; then
+    step "build $RATE_SINGLE_BENCH (rate)"
+    perf_data build \
+        --machine "$MACHINE" \
+        --config "$CONFIG" \
+        --bench "$RATE_SINGLE_BENCH" \
+        --size "$SIZE" \
+        --tune "$TUNE" \
+        --copies 1
+
+    step "build $SPEED_MULTI_BENCH (speed, threads=$SPEED_MULTI_THREADS)"
+    perf_data build \
+        --machine "$MACHINE" \
+        --config "$CONFIG" \
+        --bench "$SPEED_MULTI_BENCH" \
+        --size "$SIZE" \
+        --tune "$TUNE" \
+        --threads "$SPEED_MULTI_THREADS"
+fi
+
+# Order matters: each prepare writes the .0000 run entry used by the next
+# collect, and SPEC run directories do not encode copies/threads.
+collect_one rate_single "$RATE_SINGLE_PROFILE" "$RATE_SINGLE_BENCH" \
+    "$RATE_SINGLE_REPEATS" --copies 1
+
+collect_one rate_multi "$RATE_MULTI_PROFILE" "$RATE_MULTI_BENCH" \
+    "$RATE_MULTI_REPEATS" --copies "$RATE_MULTI_COPIES"
+
+collect_one speed_single "$SPEED_SINGLE_PROFILE" "$SPEED_SINGLE_BENCH" \
+    "$SPEED_SINGLE_REPEATS" --threads 1
+
+collect_one speed_multi "$SPEED_MULTI_PROFILE" "$SPEED_MULTI_BENCH" \
+    "$SPEED_MULTI_REPEATS" --threads "$SPEED_MULTI_THREADS"
+
+if [[ $BUILD_INDEX -eq 1 ]]; then
+    step "rebuild index"
+    perf_data index
+
+    step "rebuild summary"
+    perf_data summary
+fi
+
+step "done"

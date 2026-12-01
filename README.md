@@ -244,9 +244,55 @@ cache  cpu_core/L1-dcache-loads/misses, LLC-loads/misses
 
 单线程 profile 默认 `repeats=3`，多线程 profile 默认 `repeats=1`。
 
+### 一键串行脚本
+
+`scripts/collect_all.sh` 按 `rate_single → rate_multi → speed_single → speed_multi`
+串行执行。每类先 `prepare`，再 `collect`，最后重建索引和汇总。
+
+```bash
+# 完整采集：编译 + prepare + collect + index + summary
+scripts/collect_all.sh
+
+# 只检查流程，不跑 benchmark
+scripts/collect_all.sh --dry-run
+
+# 已编译，跳过 build 直接采集
+scripts/collect_all.sh --skip-build
+
+# 只跑其中两类
+scripts/collect_all.sh --only rate_single,speed_multi
+
+# 遇到 invalid run 继续，而不是停止
+scripts/collect_all.sh --keep-going
+```
+
+脚本会把输出同时写入 `data/logs/collect_all_<UTC>.log`。可用环境变量覆盖默认值：
+
+```bash
+MACHINE=magi_tp \
+CONFIG=gcc16_native_base \
+SIZE=test \
+TUNE=base \
+EVENT_GROUPS=base,tlb,cache \
+RATE_SINGLE_REPEATS=3 \
+RATE_MULTI_REPEATS=1 \
+SPEED_SINGLE_REPEATS=3 \
+SPEED_MULTI_REPEATS=1 \
+RATE_MULTI_COPIES=8 \
+SPEED_MULTI_THREADS=8 \
+scripts/collect_all.sh
+```
+
+`--detect` 会先刷新 `machine.toml`：
+
+```bash
+scripts/collect_all.sh --detect
+```
+
 ### 完整运行命令
 
-先编译两个 benchmark。`build` 每个 benchmark 只需执行一次。
+脚本内部执行的就是下面这些命令。手动执行时，先编译两个 benchmark。
+`build` 每个 benchmark 只需执行一次。
 
 ```bash
 uv run perf-data detect-machine --write
