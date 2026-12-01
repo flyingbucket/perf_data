@@ -4,10 +4,31 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .util import find_repo_root
+
+
+class CoreGroup(BaseModel):
+    """A set of CPUs with the same microarchitecture and PMU."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    role: Literal["performance", "efficiency", "standard"] = "standard"
+    cpus: list[int] = Field(min_length=1)
+    pmu: str = ""
+    smt: bool | None = None
+    max_mhz: int | None = None
+
+    @field_validator("cpus")
+    @classmethod
+    def _cpus_unique(cls, value: list[int]) -> list[int]:
+        if len(set(value)) != len(value):
+            raise ValueError("core group contains duplicate CPUs")
+        return sorted(value)
 
 
 class MachineConfig(BaseModel):
@@ -15,39 +36,53 @@ class MachineConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    schema_version: int = 1
+    schema_version: int = 2
+    machine_id: str = Field(min_length=1, pattern=r"^[A-Za-z0-9._-]+$")
     hostname: str
     cpu_model: str
-    p_cores: list[int]
-    e_cores: list[int]
     numa_nodes: int = 1
-    l3_kib: int
-    pmu_p: str
-    pmu_e: str
-    default_governor: str = "performance"
+    l3_kib: int | None = None
+    governor: str | None = None
     spec_root: str
-
-    @field_validator("p_cores", "e_cores")
-    @classmethod
-    def _cores_unique(cls, value: list[int]) -> list[int]:
-        if len(set(value)) != len(value):
-            raise ValueError("core list contains duplicates")
-        return value
+    fingerprint: str = ""
+    core_groups: list[CoreGroup] = Field(min_length=1)
 
     @model_validator(mode="after")
-    def _cores_disjoint(self) -> "MachineConfig":
-        overlap = set(self.p_cores) & set(self.e_cores)
-        if overlap:
-            raise ValueError(f"P and E core sets overlap: {sorted(overlap)}")
+    def _groups_disjoint(self) -> "MachineConfig":
+        names = [group.name for group in self.core_groups]
+        if len(set(names)) != len(names):
+            raise ValueError(f"duplicate core group names: {names}")
+
+        seen: dict[int, str] = {}
+        for group in self.core_groups:
+            for cpu in group.cpus:
+                if cpu in seen:
+                    raise ValueError(
+                        f"CPU {cpu} appears in both {seen[cpu]!r} and {group.name!r}"
+                    )
+                seen[cpu] = group.name
         return self
 
-    def cores_for_affinity(self, affinity: list[int]) -> tuple[list[int], list[int]]:
-        """Return (p_cores, e_cores) touched by an affinity list."""
+    def all_cpus(self) -> list[int]:
+        return sorted(cpu for group in self.core_groups for cpu in group.cpus)
 
-        return (
-            [cpu for cpu in affinity if cpu in self.p_cores],
-            [cpu for cpu in affinity if cpu in self.e_cores],
-        )
+    def group_for_cpu(self, cpu: int) -> CoreGroup | None:
+        for group in self.core_groups:
+            if cpu in group.cpus:
+                return group
+        return None
+
+    def groups_for_affinity(self, affinity: list[int]) -> list[CoreGroup]:
+        found: dict[str, CoreGroup] = {}
+        for cpu in affinity:
+            group = self.group_for_cpu(cpu)
+            if group is not None:
+                found[group.name] = group
+        return list(found.values())
+
+    def pmu_for_cpu(self, cpu: int) -> str | None:
+        group = self.group_for_cpu(cpu)
+        return group.pmu if group and group.pmu else None
 
 
 class EventGroup(BaseModel):
@@ -69,7 +104,7 @@ class EventGroup(BaseModel):
 
     @model_validator(mode="after")
     def _events_match_pmu(self) -> "EventGroup":
-        if self.pmu not in ("software", "all"):
+        if self.pmu not in ("", "software", "all"):
             prefix = f"{self.pmu}/"
             for event in self.events:
                 if not event.startswith(prefix):

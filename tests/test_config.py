@@ -6,6 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from perf_data.config import (
+    CoreGroup,
     EventGroup,
     MachineConfig,
     Profile,
@@ -19,21 +20,26 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 def test_load_machine() -> None:
     machine = load_machine("magi_tp", REPO_ROOT)
+    assert machine.machine_id == "magi_tp"
     assert machine.hostname == "MAGI-tp"
-    assert set(machine.p_cores).isdisjoint(machine.e_cores)
+    assert machine.all_cpus() == list(range(16))
+    assert machine.group_for_cpu(0).pmu == "cpu_core"
+    assert machine.group_for_cpu(8).role == "efficiency"
+    assert machine.pmu_for_cpu(0) == "cpu_core"
+    assert machine.pmu_for_cpu(8) == "cpu_atom"
 
 
 def test_machine_rejects_overlap() -> None:
     with pytest.raises(ValidationError):
         MachineConfig(
+            machine_id="x",
             hostname="x",
             cpu_model="x",
-            p_cores=[0, 1],
-            e_cores=[1, 2],
-            l3_kib=1,
-            pmu_p="cpu_core",
-            pmu_e="cpu_atom",
             spec_root="benchmark/cpu2017",
+            core_groups=[
+                CoreGroup(name="p", cpus=[0, 1], pmu="cpu_core"),
+                CoreGroup(name="e", cpus=[1, 2], pmu="cpu_atom"),
+            ],
         )
 
 

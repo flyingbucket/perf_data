@@ -85,6 +85,7 @@ data/raw/<machine>/<spec_config>/<bench>/<size>/<run_id>/
 统一的 `perf-data` CLI 替代“每个 benchmark 一个 shell 脚本”：
 
 ```text
+perf-data detect-machine [--write]
 perf-data build    --machine <name> --config <cfg> --bench <bench> --size <size>
 perf-data prepare  --machine <name> --config <cfg> --bench <bench> --size <size>
 perf-data collect  --machine <name> --profile <profile> --bench <bench> --repeat N
@@ -128,7 +129,7 @@ perf-data export   --dataset-version <version>
 
 ```text
 machines/<machine>/
-├── machine.toml      # CPU 拓扑、P/E 核、NUMA、cache、PMU、默认 governor
+├── machine.toml      # CPU 分组、NUMA、cache、PMU、机器指纹
 ├── spec/*.cfg        # 编译器 + 选项
 ├── events/*.toml     # perf 事件组
 └── profiles/*.toml   # 规模、副本数、绑核、重复次数、采样间隔
@@ -191,6 +192,7 @@ machines/<machine>/
 ### 快速开始
 
 ```bash
+uv run perf-data detect-machine --write
 uv run perf-data build   --machine magi_tp --config gcc16_native_base --bench 505.mcf_r --size test
 uv run perf-data prepare --machine magi_tp --config gcc16_native_base --bench 505.mcf_r --size test
 uv run perf-data collect --machine magi_tp --profile single_p --config gcc16_native_base --bench 505.mcf_r --repeat 1 --group base

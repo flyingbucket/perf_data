@@ -31,7 +31,7 @@ def _meta(enabled_pct: float = 100.0, exit_code: int = 0, timed_out: bool = Fals
         "perf": {"events": EVENTS, "enabled_min_pct": enabled_pct},
         "timing": {"start_mono_ns": 0},
         "software": {"governor": "performance"},
-        "machine": {"default_governor": "performance"},
+        "machine": {"governor": "performance"},
     }
 
 

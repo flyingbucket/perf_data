@@ -106,7 +106,7 @@ UTC 时间戳。
 - 换编译器、优化级别、`-march`、32/64 位时，新建编译配置和新 label。
 - `base` 使用统一编译选项；`peak` 的逐 benchmark 覆盖仍写在同一个 cfg 中。
 - 每台机器可以有多份编译配置，但同一个实验只使用其中一份。
-- 机器相关参数（P/E 核范围、NUMA、PMU 名称）放在 `machine.toml`，不写死在脚本里。
+- 机器相关参数（CPU 分组、NUMA、PMU 名称）放在 `machine.toml`，不写死在脚本里。
 - 事件组放在 `events/*.toml`，每组不超过该 PMU 的可用计数器数量。
 - 编译配置、label、编译器版本、完整 flags 写入 `meta.json` 并计算哈希。
 - label 由 cfg 的 `%define label` 和 `%define bits` 推导，格式为
@@ -117,26 +117,63 @@ UTC 时间戳。
 
 ## machine.toml
 
-描述硬件和机器默认值：
+描述硬件和机器身份。当前 `schema_version = 2`，通常由探测命令生成：
+
+```bash
+uv run perf-data detect-machine          # 打印到 stdout
+uv run perf-data detect-machine --write  # 写入 machines/<machine_id>/machine.toml
+```
 
 ```toml
-schema_version = 1
+schema_version = 2
+machine_id = "magi_tp"
 hostname = "MAGI-tp"
 cpu_model = "12th Gen Intel(R) Core(TM) i5-12500H"
-p_cores = [0, 1, 2, 3, 4, 5, 6, 7]
-e_cores = [8, 9, 10, 11, 12, 13, 14, 15]
 numa_nodes = 1
 l3_kib = 18432
-pmu_p = "cpu_core"
-pmu_e = "cpu_atom"
-default_governor = "performance"
+governor = "powersave"
+spec_root = "benchmark/cpu2017"
+fingerprint = "798609287747d810"
+
+[[core_groups]]
+name = "p"
+role = "performance"
+cpus = [0, 1, 2, 3, 4, 5, 6, 7]
+pmu = "cpu_core"
+smt = true
+max_mhz = 4500
+
+[[core_groups]]
+name = "e"
+role = "efficiency"
+cpus = [8, 9, 10, 11, 12, 13, 14, 15]
+pmu = "cpu_atom"
+smt = false
+max_mhz = 3300
 ```
 
 说明：
 
-- `p_cores`、`e_cores` 使用逻辑 CPU 编号。
-- 混合架构必须显式区分两套 PMU。
-- 后续可增加 NUMA CPU 列表、cache 层级、允许的 governor、是否需要 root 等字段。
+- `core_groups` 替代旧 `p_cores`、`e_cores`、`pmu_p`、`pmu_e`。每个组是一组同构 CPU，可带独立 PMU。
+- Intel 混合架构生成 `p` 和 `e` 两组，PMU 分别为 `cpu_core`、`cpu_atom`。
+- 普通 x86、AMD、多数 ARM 生成一个 `all` 组，PMU 为 `cpu`。
+- 多簇 ARM 若每个簇有独立 PMU，可生成多个 `standard` 组。
+- `role` 只是语义标记，采集逻辑只依赖 `cpus` 和 `pmu`。
+- `machine_id` 是目录名，默认由 hostname 转小写，并把 `-`、`.` 转成 `_`。
+- `governor` 是探测时的实际观察值；`profile.run.governor` 才表达采集要求。
+- `fingerprint` 是硬件指纹，用于判断同 hostname 是否其实是另一台机器。
+- `spec_root` 依次取 `--spec-root`、`$SPEC`、`benchmark/cpu2017`。
+- 后续可增加 NUMA CPU 列表、cache 层级、是否需要 root 等字段。
+
+hostname 可能重复，例如 `localhost`、克隆虚拟机。不能用 IP 区分：DHCP
+会改地址，容器和 NAT 下地址不唯一，多网卡也有多个地址。
+
+处理方式：
+
+- 默认用 hostname 作为目录名。
+- 写盘时若目录已存在且 `fingerprint` 不同，自动追加指纹前 8 位，例如 `magi_tp-79860928`。
+- 可用 `--name` 显式指定目录名。
+- `--force` 才允许覆盖指纹不同的配置。
 
 ## events/*.toml
 

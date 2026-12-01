@@ -659,7 +659,7 @@ def _select_groups(bundle: ConfigBundle, requested: list[str] | None):
 def _check_affinity(bundle: ConfigBundle, groups) -> None:
     machine = bundle.machine
     profile = bundle.profile
-    known = set(machine.p_cores) | set(machine.e_cores)
+    known = set(machine.all_cpus())
     unknown = [cpu for cpu in profile.run.affinity if cpu not in known]
     if unknown:
         raise CollectError(
@@ -670,13 +670,14 @@ def _check_affinity(bundle: ConfigBundle, groups) -> None:
             "collect supports one CPU at a time; multi-copy profiles are not implemented"
         )
     cpu = profile.run.affinity[0]
-    expected_pmu = machine.pmu_p if cpu in machine.p_cores else machine.pmu_e
-    for group in groups:
-        if group.pmu not in ("software", expected_pmu):
-            raise CollectError(
-                f"event group {group.name!r} targets PMU {group.pmu!r}, "
-                f"but CPU {cpu} uses {expected_pmu!r}"
-            )
+    expected_pmu = machine.pmu_for_cpu(cpu)
+    if expected_pmu:
+        for group in groups:
+            if group.pmu not in ("", "software", "all", expected_pmu):
+                raise CollectError(
+                    f"event group {group.name!r} targets PMU {group.pmu!r}, "
+                    f"but CPU {cpu} uses {expected_pmu!r}"
+                )
 
 
 def _plan(

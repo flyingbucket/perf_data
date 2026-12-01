@@ -64,8 +64,8 @@ status
 quality_flags
 
 machine:
-  hostname, cpu_model, topology, p_cores, e_cores,
-  numa_nodes, cache_sizes, pmu_names
+  machine_id, hostname, cpu_model, fingerprint,
+  core_groups, numa_nodes, cache_sizes
 
 software:
   kernel_version, perf_version, perf_event_paranoid,

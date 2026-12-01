@@ -35,6 +35,8 @@ def main(argv: list[str] | None = None) -> int:
             return _summary(args)
         if args.command == "list":
             return _list(args)
+        if args.command == "detect-machine":
+            return _detect_machine(args)
     except (CollectError, spec.SpecError, FileNotFoundError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -84,6 +86,20 @@ def _parser() -> argparse.ArgumentParser:
 
     sub.add_parser("index", help="rebuild data/index.parquet")
     sub.add_parser("summary", help="rebuild data/summary.parquet from repeats")
+
+    detect_parser = sub.add_parser(
+        "detect-machine", help="detect local hardware and print machine.toml"
+    )
+    detect_parser.add_argument(
+        "--name", default=None, help="machine directory name (default: from hostname)"
+    )
+    detect_parser.add_argument(
+        "--spec-root", default=None, help="SPEC install path (default: $SPEC or benchmark/cpu2017)"
+    )
+    detect_parser.add_argument("--write", action="store_true", help="write machine.toml")
+    detect_parser.add_argument(
+        "--force", action="store_true", help="overwrite a different machine config"
+    )
 
     list_parser = sub.add_parser("list", help="query the run index")
     list_parser.add_argument("--benchmark")
@@ -189,6 +205,31 @@ def _validate(args: argparse.Namespace) -> int:
     flags = f" flags={','.join(summary.flags)}" if summary.flags else ""
     print(f"{summary.status:7s} {summary.run_id}{flags}")
     return 0 if summary.status != "invalid" else 1
+
+
+def _detect_machine(args: argparse.Namespace) -> int:
+    from .detect import detect, render_toml, unique_machine_id, write_machine
+
+    root = args.root or repo_root()
+    machine = detect(root, name=args.name, spec_root=args.spec_root)
+    if not args.write:
+        sys.stdout.write(render_toml(machine))
+        return 0
+
+    if args.name is None and not args.force:
+        machine_id, changed = unique_machine_id(
+            root, machine.machine_id, machine.fingerprint
+        )
+        if changed:
+            machine = machine.model_copy(update={"machine_id": machine_id})
+            print(
+                f"hostname collision: writing to machine id {machine_id}",
+                file=sys.stderr,
+            )
+
+    path = write_machine(machine, root, force=args.force)
+    print(f"wrote {path}")
+    return 0
 
 
 def _index(args: argparse.Namespace) -> int:
