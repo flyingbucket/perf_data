@@ -49,8 +49,35 @@ machines/<machine>/profiles/<profile>.toml
 machines/magi_tp/machine.toml
 machines/magi_tp/spec/gcc16_native_base.cfg
 machines/magi_tp/events/base.toml
-machines/magi_tp/profiles/single_p.toml
+machines/magi_tp/profiles/rate_single_p.toml
 ```
+
+profile 用 `[workload]` 描述四类负载：
+
+```toml
+[workload]
+kind = "rate"        # rate | speed
+parallel = "single"  # single | multi
+copies = 1           # rate 使用
+threads = 1          # speed 使用
+```
+
+四类组合：
+
+| class | kind | parallel | profile 示例 |
+|---|---|---|---|
+| `rate_single` | `rate` | `single` | `rate_single_p` |
+| `rate_multi` | `rate` | `multi` | `rate_multi_p` |
+| `speed_single` | `speed` | `single` | `speed_single_p` |
+| `speed_multi` | `speed` | `multi` | `speed_multi_p` |
+
+约束：
+
+- `rate` 用 `copies` 增加进程，`threads` 必须为 `1`。
+- `speed` 用 `threads` 增加 OpenMP 线程，`copies` 必须为 `1`。
+- `rate_single` 的 `copies=1`，`rate_multi` 的 `copies>1`。
+- `speed_single` 的 `threads=1`，`speed_multi` 的 `threads>1`。
+- affinity CPU 数必须不少于并发单元数。
 
 `--machine` 是目录名，不是 hostname。
 
@@ -64,8 +91,8 @@ machines/magi_tp/profiles/single_p.toml
 `--profile` 是 profile 文件名去掉 `.toml`：
 
 ```text
---profile single_p
-→ machines/magi_tp/profiles/single_p.toml
+--profile rate_single_p
+→ machines/magi_tp/profiles/rate_single_p.toml
 ```
 
 ## 3. `detect-machine`
@@ -148,7 +175,8 @@ uv run perf-data build \
   --bench <benchmark> \
   [--size <size>] \
   [--tune <base|peak>] \
-  [--copies <n>]
+  [--copies <n>] \
+  [--threads <n>]
 ```
 
 选项：
@@ -160,7 +188,15 @@ uv run perf-data build \
 | `--bench` | 必填 | benchmark，例如 `505.mcf_r` |
 | `--size` | `test` | SPEC 输入规模 |
 | `--tune` | `base` | `base` 或 `peak` |
-| `--copies` | `1` | 编译副本数 |
+| `--copies` | `1` | SPECrate 进程数；传给 `_r` benchmark |
+| `--threads` | `1` | SPECspeed 线程数；传给 `_s` benchmark |
+
+`build` 根据 benchmark 后缀选择参数：
+
+```text
+505.mcf_r  → --copies
+605.mcf_s  → --threads
+```
 
 行为：
 
@@ -200,10 +236,21 @@ uv run perf-data prepare \
   --bench <benchmark> \
   [--size <size>] \
   [--tune <base|peak>] \
-  [--copies <n>]
+  [--copies <n>] \
+  [--threads <n>]
 ```
 
-参数与 `build` 相同。
+参数与 `build` 相同。`prepare` 的 `--copies` 和 `--threads` 必须与随后
+`collect` 使用的 profile 一致：
+
+```text
+rate_single_p  → prepare --copies 1
+rate_multi_p   → prepare --copies 8
+speed_*_p      → prepare --threads 1 或 8
+```
+
+SPEC 的 run 目录名不包含 copies，所以 `rate_single_p` 和 `rate_multi_p`
+共用 `.0000` 入口。每次切换并发数后重新 `prepare`。
 
 行为：
 
@@ -281,15 +328,26 @@ uv run perf-data collect \
 | `--keep-going` | 某个 run invalid 后继续 |
 | `--skip-correctness` | 跳过无 perf 的正确性预跑 |
 
-注意：`collect` 没有 `--size`、`--tune`、`--copies`。这些值来自 profile：
+注意：`collect` 没有 `--size`、`--tune`、`--copies`、`--threads`。这些值来自
+profile：
 
 ```text
+profile.workload.kind
+profile.workload.parallel
+profile.workload.copies
+profile.workload.threads
 profile.run.size
 profile.run.tune
-profile.run.copies
 profile.run.affinity
 profile.run.repeats
 profile.run.timeout_s
+```
+
+`collect` 会校验 profile 的 `kind` 与 benchmark 后缀：
+
+```text
+505.mcf_r  → kind = rate
+605.mcf_s  → kind = speed
 ```
 
 ### 执行流程
@@ -308,7 +366,7 @@ profile.run.timeout_s
 11. 打印每个 run 的状态
 ```
 
-实际执行命令：
+单副本执行命令：
 
 ```bash
 taskset -c <affinity> \
@@ -316,6 +374,26 @@ taskset -c <affinity> \
   -e <events> \
   -- <benchmark argv>
 ```
+
+多副本 SPECrate 执行命令：
+
+```bash
+taskset -c <affinity> \
+  perf stat -I <interval_ms> -x, -o stat.perf.csv \
+  -e <events> \
+  -- python -m perf_data.launch commands.json commands.result.json
+```
+
+`perf_data.launch` 按 `commands.json` 并行启动所有 copy，等全部结束后返回。
+每个 copy 的 stdout/stderr 写入 `copy-NN.stdout`、`copy-NN.stderr`。
+
+SPECspeed 多线程只有一个命令，`collect` 设置：
+
+```text
+OMP_NUM_THREADS=<threads>
+OMP_THREAD_LIMIT=<threads>
+```
+
 
 ### 输出目录
 
@@ -342,7 +420,7 @@ data/raw/<machine>/<config>/<bench>/<size>/<run_id>/
 ```bash
 uv run perf-data collect \
   --machine magi_tp \
-  --profile single_p \
+  --profile rate_single_p \
   --config gcc16_native_base \
   --bench 505.mcf_r \
   --repeat 1 \
@@ -354,7 +432,7 @@ uv run perf-data collect \
 ```bash
 uv run perf-data collect \
   --machine magi_tp \
-  --profile single_p \
+  --profile rate_single_p \
   --config gcc16_native_base \
   --bench 505.mcf_r \
   --repeat 1 \
@@ -366,7 +444,7 @@ uv run perf-data collect \
 ```bash
 uv run perf-data collect \
   --machine magi_tp \
-  --profile single_p \
+  --profile rate_single_p \
   --config gcc16_native_base \
   --bench 505.mcf_r \
   --group base \
@@ -378,7 +456,7 @@ uv run perf-data collect \
 ```bash
 uv run perf-data collect \
   --machine magi_tp \
-  --profile single_p \
+  --profile rate_single_p \
   --config gcc16_native_base \
   --bench 505.mcf_r \
   --group base,cache
@@ -389,7 +467,7 @@ uv run perf-data collect \
 ```bash
 uv run perf-data collect \
   --machine magi_tp \
-  --profile single_p \
+  --profile rate_single_p \
   --config gcc16_native_base \
   --bench 505.mcf_r
 ```
@@ -399,7 +477,7 @@ uv run perf-data collect \
 ```bash
 uv run perf-data collect \
   --machine magi_tp \
-  --profile single_p \
+  --profile rate_single_p \
   --config gcc16_native_base \
   --bench 505.mcf_r \
   --keep-going
@@ -411,8 +489,10 @@ uv run perf-data collect \
 - 正确性预跑失败时，整个 collect 中止。
 - 默认遇到第一个 invalid run 后停止后续 run。
 - `--keep-going` 只影响 invalid，不影响启动错误。
-- 当前只支持单副本、单 CPU。多副本 profile 会被拒绝。
-- 事件组 PMU 与目标 CPU 不匹配时拒绝启动。
+- `rate_multi` 要求 specinvoke 产生 `copies` 条命令；数量不符时拒绝启动。
+- `speed_multi` 只有一个命令，通过 `OMP_NUM_THREADS` 控制线程数。
+- 事件组 PMU 与 affinity 中任一 CPU 不匹配时拒绝启动。
+- 混合 P/E 核的 affinity 不能使用单一硬件 PMU 事件组。
 
 ### 退出码
 
@@ -518,8 +598,8 @@ wrote .../data/summary.parquet (4 groups)
 
 ```text
 benchmark  profile  event_group  batch_id  runs  valid_runs
-505.mcf_r  single_p base         ...       3     3
-505.mcf_r  single_p cache        ...       3     3
+505.mcf_r  rate_single_p base    ...       3     3
+505.mcf_r  rate_single_p cache   ...       3     3
 ```
 
 ## 10. `list`
@@ -585,7 +665,7 @@ uv run perf-data list --batch 20261129T130926Z
 ```bash
 uv run perf-data list \
   --benchmark 505.mcf_r \
-  --profile single_p \
+  --profile rate_single_p \
   --group cache \
   --status valid
 ```
@@ -595,6 +675,9 @@ uv run perf-data list \
 ```text
 run_id
 benchmark
+workload_class
+copies
+threads
 profile
 event_group
 batch_id
@@ -609,51 +692,38 @@ enabled_min_pct
 
 ## 11. 完整流程
 
+四类负载的完整命令见仓库根目录 `README.md` 的“四类采集任务”一节。
+摘要：
+
 ```bash
-# 1. 可选：设置 SPEC 环境，仅影响手动 SPEC 命令
-source benchmark/cpu2017/shrc
+# 编译
+uv run perf-data build ... --bench 505.mcf_r --size test --tune base --copies 1
+uv run perf-data build ... --bench 605.mcf_s --size test --tune base --threads 8
 
-# 2. 探测机器配置
-uv run perf-data detect-machine --write
+# 1. rate_single
+uv run perf-data prepare ... --bench 505.mcf_r --size test --tune base --copies 1
+uv run perf-data collect ... --profile rate_single_p --bench 505.mcf_r --repeat 3 --group base,tlb,cache
 
-# 3. 编译
-uv run perf-data build \
-  --machine magi_tp \
-  --config gcc16_native_base \
-  --bench 505.mcf_r \
-  --size test
+# 2. rate_multi
+uv run perf-data prepare ... --bench 505.mcf_r --size test --tune base --copies 8
+uv run perf-data collect ... --profile rate_multi_p --bench 505.mcf_r --repeat 1 --group base,tlb,cache
 
-# 4. 生成 run 目录
-uv run perf-data prepare \
-  --machine magi_tp \
-  --config gcc16_native_base \
-  --bench 505.mcf_r \
-  --size test
+# 3. speed_single
+uv run perf-data prepare ... --bench 605.mcf_s --size test --tune base --threads 1
+uv run perf-data collect ... --profile speed_single_p --bench 605.mcf_s --repeat 3 --group base,tlb,cache
 
-# 5. 先看采集计划
-uv run perf-data collect \
-  --machine magi_tp \
-  --profile single_p \
-  --config gcc16_native_base \
-  --bench 505.mcf_r \
-  --repeat 1 \
-  --dry-run
+# 4. speed_multi
+uv run perf-data prepare ... --bench 605.mcf_s --size test --tune base --threads 8
+uv run perf-data collect ... --profile speed_multi_p --bench 605.mcf_s --repeat 1 --group base,tlb,cache
 
-# 6. 正式采集
-uv run perf-data collect \
-  --machine magi_tp \
-  --profile single_p \
-  --config gcc16_native_base \
-  --bench 505.mcf_r \
-  --repeat 3
-
-# 7. 重建索引和汇总
+# 重建与查询
 uv run perf-data index
 uv run perf-data summary
-
-# 8. 查询
-uv run perf-data list --benchmark 505.mcf_r --status valid
+uv run perf-data list --status valid
 ```
+
+`prepare` 必须紧挨着对应的 `collect`。SPEC run 目录不包含 copies，切换
+并发数会改写同一个 `.0000` 入口。
 
 `perf-data` 不依赖 `source shrc`。它从 `machine.toml` 的 `spec_root` 定位
 `runcpu` 和 `specinvoke`。`source shrc` 只用于手动执行 SPEC 工具。

@@ -11,7 +11,7 @@ from pathlib import Path
 from .config import EventGroup, MachineConfig, Profile, spec_config_path, spec_label
 from .util import sha256_file, sha256_json
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def software_state() -> dict[str, object]:

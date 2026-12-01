@@ -1,0 +1,9 @@
+schema_version = 1
+name = "cache_e"
+pmu = "cpu_atom"
+events = [
+  "cpu_atom/L1-dcache-loads/",
+  "cpu_atom/L1-dcache-load-misses/",
+  "cpu_atom/LLC-loads/",
+  "cpu_atom/LLC-load-misses/",
+]

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -63,9 +64,13 @@ def test_profile_copies_fit_affinity() -> None:
         Profile.model_validate(
             {
                 "name": "bad",
+                "workload": {
+                    "kind": "rate",
+                    "parallel": "multi",
+                    "copies": 2,
+                },
                 "run": {
                     "size": "test",
-                    "copies": 2,
                     "affinity": [0],
                 },
                 "perf": {"groups": ["base"]},
@@ -73,10 +78,43 @@ def test_profile_copies_fit_affinity() -> None:
         )
 
 
+def test_workload_axes_must_match() -> None:
+    with pytest.raises(ValidationError):
+        Profile.model_validate(
+            {
+                "name": "bad",
+                "workload": {
+                    "kind": "rate",
+                    "parallel": "single",
+                    "copies": 2,
+                },
+                "run": {"size": "test", "affinity": [0, 1]},
+                "perf": {"groups": ["base"]},
+            }
+        )
+
+
+def test_four_workload_classes_load() -> None:
+    expected = {
+        "rate_single_p": "rate_single",
+        "rate_multi_p": "rate_multi",
+        "speed_single_p": "speed_single",
+        "speed_multi_p": "speed_multi",
+    }
+    for name, class_name in expected.items():
+        profile = Profile.model_validate(
+            tomllib.loads(
+                (REPO_ROOT / "machines/magi_tp/profiles" / f"{name}.toml").read_text()
+            )
+        )
+        assert profile.workload.class_name == class_name
+
+
 def test_load_bundle_resolves_groups() -> None:
-    bundle = load_bundle("magi_tp", "single_p", "gcc16_native_base", REPO_ROOT)
-    assert set(bundle.events) == {"base", "cache"}
+    bundle = load_bundle("magi_tp", "rate_single_p", "gcc16_native_base", REPO_ROOT)
+    assert set(bundle.events) == {"base", "tlb", "cache"}
     assert bundle.profile.run.affinity == [0]
+    assert bundle.profile.workload.class_name == "rate_single"
 
 
 def test_spec_label_from_cfg() -> None:

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .util import monotonic_raw_ns
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 @dataclass
@@ -154,12 +154,11 @@ class SystemSampler:
         self.output.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.output.with_suffix(self.output.suffix + ".tmp")
         with temporary.open("w", encoding="utf-8", newline="") as handle:
-            handle.write("schema_version,timestamp_mono_ns,metric,value,unit\n")
+            handle.write("timestamp_mono_ns,metric,value,unit\n")
             writer = csv.writer(handle)
             for timestamp, metric, value, unit in self._rows:
                 writer.writerow(
                     [
-                        SCHEMA_VERSION,
                         timestamp,
                         metric,
                         "" if value is None else value,

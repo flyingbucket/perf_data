@@ -176,30 +176,202 @@ machines/<machine>/
 已验证：
 
 - SPEC CPU2017 1.0.5 安装完整，harness 可用。
-- `505.mcf_r` 的 `test` 数据集在本机编译通过。
-- benchmark 输出与 SPEC 参考输出一致。
+- `505.mcf_r` 和 `605.mcf_s` 的 `test` 数据集在本机编译通过。
+- `505.mcf_r` 的 benchmark 输出与 SPEC 参考输出一致。
 - 单 P 核 `base`、`cache` 各 3 次重复全部 valid。
 - `enabled_pct=100`，`actual_cpus=[0]`，输出校验通过。
 - `data/index.parquet` 可查询每个 run 的 IPC、分支误预测率、cache miss rate 和运行时间。
 - `data/summary.parquet` 记录每批重复的均值和标准差。
+- 四类 workload 的 `collect --dry-run` 均通过，命令数和并发参数符合预期。
+
+说明：`605.mcf_s` 的 `test` 数据集当前没有 SPEC 参考输出文件，因此
+`speed_*` profile 不配置 `[[validation.outputs]]`，只用退出码判断正确性。
+
+当前支持：
+
+- 四类 workload：`rate_single`、`rate_multi`、`speed_single`、`speed_multi`。
+- SPECrate 多副本：一个 `perf stat` 聚合所有 copy。
+- SPECspeed 多线程：`OMP_NUM_THREADS` 控制线程数。
+- 事件组：`base`、`tlb`、`cache`，E 核对应 `base_e`、`tlb_e`、`cache_e`。
 
 待实现：
 
-- 阶段 2：`tlb`、`topdown`、`system` 事件组，E 核 profile 实采。
-- 整机多副本 profile；当前 `collect` 明确拒绝多副本。
+- 阶段 2：`topdown` 事件组实采，E 核批量采集。
 - 数据集导出 `features.parquet`、`labels.parquet`。
+- 按 benchmark 自动选择参考输出文件，减少 profile 中的输出映射。
 
-### 快速开始
+## 四类采集任务
+
+本轮固定四个采集目标，覆盖 rate/speed 与 single/multi 的四种组合。
+
+### 选定 benchmark
+
+同一程序同时提供 SPECrate 和 SPECspeed 版本，便于横向比较：
+
+| 类别 | workload class | benchmark | 并发方式 | profile |
+|---|---|---|---|---|
+| 单线程吞吐 | `rate_single` | `505.mcf_r` | 1 个进程，`copies=1` | `rate_single_p` |
+| 多线程吞吐 | `rate_multi` | `505.mcf_r` | 8 个进程，`copies=8` | `rate_multi_p` |
+| 单线程速度 | `speed_single` | `605.mcf_s` | 1 个线程，`threads=1` | `speed_single_p` |
+| 多线程速度 | `speed_multi` | `605.mcf_s` | 8 个 OpenMP 线程，`threads=8` | `speed_multi_p` |
+
+这里“多线程吞吐”实际是 SPECrate 多进程吞吐，用 `copies` 增加独立进程；
+“多线程速度”实际是 SPECspeed OpenMP 多线程，用 `threads` 增加线程。
+
+### 编译与运行配置
+
+机器：`magi_tp`，配置：`gcc16_native_base`，规模：`test`，tune：`base`。
+
+```text
+machines/magi_tp/machine.toml
+machines/magi_tp/spec/gcc16_native_base.cfg
+machines/magi_tp/events/base.toml
+machines/magi_tp/events/tlb.toml
+machines/magi_tp/events/cache.toml
+machines/magi_tp/profiles/rate_single_p.toml
+machines/magi_tp/profiles/rate_multi_p.toml
+machines/magi_tp/profiles/speed_single_p.toml
+machines/magi_tp/profiles/speed_multi_p.toml
+```
+
+每个 profile 都采集三个事件组：
+
+```text
+base   cpu_core/cycles, instructions, branches, branch-misses
+tlb    cpu_core/dTLB-load-misses, iTLB-load-misses
+cache  cpu_core/L1-dcache-loads/misses, LLC-loads/misses
+```
+
+单线程 profile 默认 `repeats=3`，多线程 profile 默认 `repeats=1`。
+
+### 完整运行命令
+
+先编译两个 benchmark。`build` 每个 benchmark 只需执行一次。
 
 ```bash
 uv run perf-data detect-machine --write
-uv run perf-data build   --machine magi_tp --config gcc16_native_base --bench 505.mcf_r --size test
-uv run perf-data prepare --machine magi_tp --config gcc16_native_base --bench 505.mcf_r --size test
-uv run perf-data collect --machine magi_tp --profile single_p --config gcc16_native_base --bench 505.mcf_r --repeat 1 --group base
-uv run perf-data validate --run-id <run_id>
+
+uv run perf-data build \
+  --machine magi_tp \
+  --config gcc16_native_base \
+  --bench 505.mcf_r \
+  --size test \
+  --tune base \
+  --copies 1
+
+uv run perf-data build \
+  --machine magi_tp \
+  --config gcc16_native_base \
+  --bench 605.mcf_s \
+  --size test \
+  --tune base \
+  --threads 8
+```
+
+按四类依次准备和采集。`prepare` 必须紧挨着对应的 `collect`：SPEC 的 run
+目录名不包含 copies，切换并发数会改写同一个 `.0000` 入口。
+
+```bash
+# 1. 单线程吞吐：505.mcf_r，1 copy
+uv run perf-data prepare \
+  --machine magi_tp \
+  --config gcc16_native_base \
+  --bench 505.mcf_r \
+  --size test \
+  --tune base \
+  --copies 1
+
+uv run perf-data collect \
+  --machine magi_tp \
+  --profile rate_single_p \
+  --config gcc16_native_base \
+  --bench 505.mcf_r \
+  --repeat 3 \
+  --group base,tlb,cache
+
+# 2. 多线程吞吐：505.mcf_r，8 copies
+uv run perf-data prepare \
+  --machine magi_tp \
+  --config gcc16_native_base \
+  --bench 505.mcf_r \
+  --size test \
+  --tune base \
+  --copies 8
+
+uv run perf-data collect \
+  --machine magi_tp \
+  --profile rate_multi_p \
+  --config gcc16_native_base \
+  --bench 505.mcf_r \
+  --repeat 1 \
+  --group base,tlb,cache
+
+# 3. 单线程速度：605.mcf_s，1 thread
+uv run perf-data prepare \
+  --machine magi_tp \
+  --config gcc16_native_base \
+  --bench 605.mcf_s \
+  --size test \
+  --tune base \
+  --threads 1
+
+uv run perf-data collect \
+  --machine magi_tp \
+  --profile speed_single_p \
+  --config gcc16_native_base \
+  --bench 605.mcf_s \
+  --repeat 3 \
+  --group base,tlb,cache
+
+# 4. 多线程速度：605.mcf_s，8 threads
+uv run perf-data prepare \
+  --machine magi_tp \
+  --config gcc16_native_base \
+  --bench 605.mcf_s \
+  --size test \
+  --tune base \
+  --threads 8
+
+uv run perf-data collect \
+  --machine magi_tp \
+  --profile speed_multi_p \
+  --config gcc16_native_base \
+  --bench 605.mcf_s \
+  --repeat 1 \
+  --group base,tlb,cache
+```
+
+采集完成后重建索引和汇总：
+
+```bash
 uv run perf-data index
 uv run perf-data summary
-uv run perf-data list --benchmark 505.mcf_r --group base
+uv run perf-data list --benchmark 505.mcf_r --status valid
+uv run perf-data list --benchmark 605.mcf_s --status valid
+```
+
+需要重新校验某个 run：
+
+```bash
+uv run perf-data validate --run-id <run_id>
+```
+
+### 采集前检查
+
+可先对四类任务分别做 dry run，不执行 benchmark：
+
+```bash
+uv run perf-data prepare --machine magi_tp --config gcc16_native_base --bench 505.mcf_r --size test --tune base --copies 1
+uv run perf-data collect --machine magi_tp --profile rate_single_p --config gcc16_native_base --bench 505.mcf_r --repeat 3 --group base,tlb,cache --dry-run
+
+uv run perf-data prepare --machine magi_tp --config gcc16_native_base --bench 505.mcf_r --size test --tune base --copies 8
+uv run perf-data collect --machine magi_tp --profile rate_multi_p --config gcc16_native_base --bench 505.mcf_r --repeat 1 --group base,tlb,cache --dry-run
+
+uv run perf-data prepare --machine magi_tp --config gcc16_native_base --bench 605.mcf_s --size test --tune base --threads 1
+uv run perf-data collect --machine magi_tp --profile speed_single_p --config gcc16_native_base --bench 605.mcf_s --repeat 3 --group base,tlb,cache --dry-run
+
+uv run perf-data prepare --machine magi_tp --config gcc16_native_base --bench 605.mcf_s --size test --tune base --threads 8
+uv run perf-data collect --machine magi_tp --profile speed_multi_p --config gcc16_native_base --bench 605.mcf_s --repeat 1 --group base,tlb,cache --dry-run
 ```
 
 ## 文档索引

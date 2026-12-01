@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .stat import read_stat_csv
+from .stat import event_leaf, read_stat_csv
 
 FEATURE_COLUMNS = [
     "cycles",
@@ -35,16 +35,16 @@ def extract_features(run_dir: Path, meta: dict) -> dict[str, float | int | None]
     """
 
     totals = _event_totals(run_dir)
-    cycles = totals.get("cpu_core/cycles")
-    instructions = totals.get("cpu_core/instructions")
-    branches = totals.get("cpu_core/branches")
-    branch_misses = totals.get("cpu_core/branch-misses")
-    l1_loads = totals.get("cpu_core/L1-dcache-loads")
-    l1_misses = totals.get("cpu_core/L1-dcache-load-misses")
-    llc_loads = totals.get("cpu_core/LLC-loads")
-    llc_misses = totals.get("cpu_core/LLC-load-misses")
-    cache_refs = totals.get("cpu_core/cache-references")
-    cache_misses = totals.get("cpu_core/cache-misses")
+    cycles = totals.get("cycles")
+    instructions = totals.get("instructions")
+    branches = totals.get("branches")
+    branch_misses = totals.get("branch-misses")
+    l1_loads = totals.get("L1-dcache-loads")
+    l1_misses = totals.get("L1-dcache-load-misses")
+    llc_loads = totals.get("LLC-loads")
+    llc_misses = totals.get("LLC-load-misses")
+    cache_refs = totals.get("cache-references")
+    cache_misses = totals.get("cache-misses")
 
     duration = float(meta.get("timing", {}).get("duration_s") or 0.0)
     rows = read_stat_csv(run_dir / "stat.csv")
@@ -70,12 +70,18 @@ def extract_features(run_dir: Path, meta: dict) -> dict[str, float | int | None]
 
 
 def _event_totals(run_dir: Path) -> dict[str, float]:
+    """Sum counters by event leaf name, independent of the PMU prefix.
+
+    ``cpu_core/cycles/u`` and ``cpu_atom/cycles/`` both become ``cycles``.
+    This lets the same feature extraction work on P and E cores.
+    """
+
     totals: dict[str, float] = {}
     for row in read_stat_csv(run_dir / "stat.csv"):
         if row.value is None:
             continue
-        name = row.event[:-2] if row.event.endswith(("/u", "/k")) else row.event
-        totals[name.rstrip("/")] = totals.get(name.rstrip("/"), 0.0) + row.value
+        name = event_leaf(row.event)
+        totals[name] = totals.get(name, 0.0) + row.value
     return totals
 
 

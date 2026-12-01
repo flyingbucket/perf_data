@@ -48,7 +48,7 @@ class MachineConfig(BaseModel):
     core_groups: list[CoreGroup] = Field(min_length=1)
 
     @model_validator(mode="after")
-    def _groups_disjoint(self) -> "MachineConfig":
+    def _groups_disjoint(self) -> MachineConfig:
         names = [group.name for group in self.core_groups]
         if len(set(names)) != len(names):
             raise ValueError(f"duplicate core group names: {names}")
@@ -103,7 +103,7 @@ class EventGroup(BaseModel):
         return value
 
     @model_validator(mode="after")
-    def _events_match_pmu(self) -> "EventGroup":
+    def _events_match_pmu(self) -> EventGroup:
         if self.pmu not in ("", "software", "all"):
             prefix = f"{self.pmu}/"
             for event in self.events:
@@ -131,24 +131,32 @@ class ValidationSection(BaseModel):
     outputs: list[OutputMapping] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def _thresholds_ordered(self) -> "ValidationSection":
+    def _thresholds_ordered(self) -> ValidationSection:
         if self.warn_pct > self.valid_pct:
             raise ValueError("warn_pct must not exceed valid_pct")
         return self
 
 
-class RunSection(BaseModel):
+WorkloadKind = Literal["rate", "speed"]
+Parallelism = Literal["single", "multi"]
+
+
+class WorkloadSection(BaseModel):
+    """The SPEC workload shape: rate/speed crossed with single/multi.
+
+    ``rate`` workloads run independent processes, so concurrency is the number
+    of copies. ``speed`` workloads run one process with OpenMP threads, so
+    concurrency is the number of threads.
+    """
+
     model_config = ConfigDict(extra="forbid")
 
-    size: str
-    tune: str = "base"
+    kind: WorkloadKind
+    parallel: Parallelism
     copies: int = 1
-    affinity: list[int]
-    repeats: int = 3
-    timeout_s: int = 300
-    governor: str | None = None
+    threads: int = 1
 
-    @field_validator("copies", "repeats")
+    @field_validator("copies", "threads")
     @classmethod
     def _positive(cls, value: int) -> int:
         if value < 1:
@@ -156,13 +164,43 @@ class RunSection(BaseModel):
         return value
 
     @model_validator(mode="after")
-    def _copies_affinity_match(self) -> "RunSection":
-        if self.copies > len(self.affinity):
+    def _axes_match(self) -> WorkloadSection:
+        if self.kind == "rate":
+            if self.threads != 1:
+                raise ValueError("rate workload uses copies; threads must be 1")
+            expected = "single" if self.copies == 1 else "multi"
+        else:
+            if self.copies != 1:
+                raise ValueError("speed workload uses threads; copies must be 1")
+            expected = "single" if self.threads == 1 else "multi"
+        if self.parallel != expected:
             raise ValueError(
-                f"copies={self.copies} needs at least {self.copies} affinity CPUs, "
-                f"got {len(self.affinity)}"
+                f"{self.kind} workload with copies={self.copies} "
+                f"threads={self.threads} must use parallel={expected!r}"
             )
         return self
+
+    @property
+    def class_name(self) -> str:
+        return f"{self.kind}_{self.parallel}"
+
+
+class RunSection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    size: str
+    tune: str = "base"
+    affinity: list[int]
+    repeats: int = 3
+    timeout_s: int = 300
+    governor: str | None = None
+
+    @field_validator("repeats")
+    @classmethod
+    def _positive(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("value must be >= 1")
+        return value
 
 
 class PerfSection(BaseModel):
@@ -184,11 +222,26 @@ class Profile(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    schema_version: int = 1
+    schema_version: int = 2
     name: str
+    workload: WorkloadSection
     run: RunSection
     perf: PerfSection
     validation: ValidationSection = Field(default_factory=ValidationSection)
+
+    @model_validator(mode="after")
+    def _affinity_fits_workload(self) -> Profile:
+        units = (
+            self.workload.copies
+            if self.workload.kind == "rate"
+            else self.workload.threads
+        )
+        if units > len(self.run.affinity):
+            raise ValueError(
+                f"{self.workload.kind} workload needs {units} CPUs, "
+                f"got affinity={len(self.run.affinity)}"
+            )
+        return self
 
 
 class ConfigBundle(BaseModel):
@@ -256,6 +309,22 @@ def load_bundle(
         events=events,
         spec_config=spec_config,
     )
+
+
+def benchmark_kind(bench: str) -> WorkloadKind | None:
+    """Return the SPEC workload kind encoded in a benchmark name."""
+
+    if bench.endswith("_r"):
+        return "rate"
+    if bench.endswith("_s"):
+        return "speed"
+    return None
+
+
+def workload_class(kind: str | None, parallel: str | None) -> str | None:
+    if kind and parallel:
+        return f"{kind}_{parallel}"
+    return None
 
 
 def spec_label(cfg_path: Path) -> str:

@@ -8,7 +8,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from .config import MachineConfig, spec_config_path, spec_label
+from .config import MachineConfig, benchmark_kind, spec_config_path, spec_label
 
 
 class SpecError(RuntimeError):
@@ -45,8 +45,9 @@ class SpecCommand:
     stderr: Path | None = None
     stderr_append: bool = False
     stdout_append: bool = False
+    stderr_to_stdout: bool = False
 
-    def with_outputs(self, stdout: Path, stderr: Path) -> "SpecCommand":
+    def with_outputs(self, stdout: Path, stderr: Path) -> SpecCommand:
         return SpecCommand(
             argv=list(self.argv),
             cwd=self.cwd,
@@ -56,6 +57,7 @@ class SpecCommand:
             stderr=stderr,
             stderr_append=False,
             stdout_append=False,
+            stderr_to_stdout=False,
         )
 
 
@@ -81,6 +83,7 @@ def _runcpu_argv(
     size: str,
     tune: str,
     copies: int,
+    threads: int,
 ) -> tuple[list[str], Path]:
     cfg = spec_config_path(machine_name, config)
     root = spec_root_for(machine_name)
@@ -90,9 +93,13 @@ def _runcpu_argv(
         f"--action={action}",
         f"--tune={tune}",
         f"--size={size}",
-        f"--copies={copies}",
-        bench,
     ]
+    kind = benchmark_kind(bench)
+    if kind == "speed":
+        argv.append(f"--threads={threads}")
+    else:
+        argv.append(f"--copies={copies}")
+    argv.append(bench)
     return argv, root
 
 
@@ -131,10 +138,13 @@ def run_action(
     size: str,
     tune: str = "base",
     copies: int = 1,
+    threads: int = 1,
 ) -> CommandResult:
     """Run a runcpu action and raise on failure."""
 
-    argv, cwd = _runcpu_argv(machine_name, config, action, bench, size, tune, copies)
+    argv, cwd = _runcpu_argv(
+        machine_name, config, action, bench, size, tune, copies, threads
+    )
     result = _run(argv, cwd)
     if result.returncode != 0:
         raise SpecError(
@@ -150,8 +160,9 @@ def build(
     size: str,
     tune: str = "base",
     copies: int = 1,
+    threads: int = 1,
 ) -> CommandResult:
-    return run_action(machine_name, config, "build", bench, size, tune, copies)
+    return run_action(machine_name, config, "build", bench, size, tune, copies, threads)
 
 
 def prepare(
@@ -161,8 +172,11 @@ def prepare(
     size: str,
     tune: str = "base",
     copies: int = 1,
+    threads: int = 1,
 ) -> CommandResult:
-    return run_action(machine_name, config, "runsetup", bench, size, tune, copies)
+    return run_action(
+        machine_name, config, "runsetup", bench, size, tune, copies, threads
+    )
 
 
 def label_for(machine_name: str, config: str) -> str:
@@ -174,6 +188,7 @@ def run_dir(
     config: str,
     bench: str,
     size: str,
+    tune: str = "base",
     copy_index: int = 0,
 ) -> Path:
     root = spec_root_for(machine_name)
@@ -184,7 +199,7 @@ def run_dir(
         / "CPU"
         / bench
         / "run"
-        / f"run_base_{size}_{label}.{copy_index:04d}"
+        / f"run_{tune}_{size}_{label}.{copy_index:04d}"
     )
 
 
@@ -193,22 +208,27 @@ def find_run_dir(
     config: str,
     bench: str,
     size: str,
+    tune: str = "base",
 ) -> Path:
-    """Find the prepared run directory, preferring the highest numbered one."""
+    """Find the prepared run directory, preferring copy zero.
 
-    expected = run_dir(machine_name, config, bench, size)
+    ``runcpu --copies=N`` writes ``.0000`` through ``.000N-1``. The control
+    file in copy zero lists every copy, so it is the stable entry point.
+    """
+
+    expected = run_dir(machine_name, config, bench, size, tune)
     if expected.is_dir():
         return expected
     root = spec_root_for(machine_name)
     label = label_for(machine_name, config)
-    pattern = f"run_base_{size}_{label}.*"
+    pattern = f"run_{tune}_{size}_{label}.*"
     candidates = sorted((root / "benchspec" / "CPU" / bench / "run").glob(pattern))
     if not candidates:
         raise FileNotFoundError(
-            f"no run directory for {bench} size={size} label={label} under "
-            f"{root / 'benchspec' / 'CPU' / bench / 'run'}; run prepare first"
+            f"no run directory for {bench} size={size} tune={tune} label={label} "
+            f"under {root / 'benchspec' / 'CPU' / bench / 'run'}; run prepare first"
         )
-    return candidates[-1]
+    return candidates[0]
 
 
 def invoke(run_dir_path: Path, machine_name: str) -> list[SpecCommand]:
@@ -269,6 +289,7 @@ def _parse_command(line: str, cwd: Path) -> SpecCommand:
     argv: list[str] = []
     stdin = stdout = stderr = None
     stdout_append = stderr_append = False
+    stderr_to_stdout = False
 
     index = 0
     while index < len(tokens):
@@ -276,6 +297,7 @@ def _parse_command(line: str, cwd: Path) -> SpecCommand:
         if token == "2>&1":
             stderr = None
             stderr_append = False
+            stderr_to_stdout = True
             index += 1
             continue
         if token in (">", ">>", "2>", "2>>", "<"):
@@ -321,6 +343,7 @@ def _parse_command(line: str, cwd: Path) -> SpecCommand:
         stderr=stderr,
         stderr_append=stderr_append,
         stdout_append=stdout_append,
+        stderr_to_stdout=stderr_to_stdout,
     )
 
 

@@ -42,8 +42,16 @@ data/raw/<machine>/<spec_config>/<benchmark>/<size>/<run_id>/
 ├── bench.stdout
 ├── bench.stderr
 ├── specdiff.txt
+├── commands.json              # multi-copy: exact argv/cwd for every copy
+├── commands.result.json       # multi-copy: per-copy return code
+├── copy-NN.stdout             # multi-copy: captured stdout per copy
+├── copy-NN.stderr             # multi-copy: captured stderr per copy
+├── copy-NN/                   # multi-copy: benchmark-specific outputs
 └── <benchmark-specific-output>
 ```
+
+单副本 run 只写 `bench.stdout`、`bench.stderr` 和 benchmark 输出文件。
+多副本 run 每个 copy 各写一套 `copy-NN.*`，便于逐副本校验和追溯。
 
 路径示例：
 
@@ -68,7 +76,7 @@ data/raw/magi_tp/gcc16_native_base/505.mcf_r/test/
 
 ```text
 batch_id     20261129T125824Z
-profile      single_p
+profile      rate_single_p
 event_group  cache
 repeat       01
 ```
@@ -78,13 +86,13 @@ repeat       01
 
 ## 3. `meta.json`
 
-`meta.json` 是一次 run 的主元数据。顶层 `schema_version` 当前为 `1`。
+`meta.json` 是一次 run 的主元数据。顶层 `schema_version` 当前为 `2`。
 
 ### 3.1 顶层字段
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `schema_version` | integer | `meta.json` 顶层 schema 版本 |
+| `schema_version` | integer | `meta.json` 顶层 schema 版本，当前为 `2` |
 | `run_id` | string | run 唯一标识 |
 | `experiment_key` | string | 实验键，格式见下 |
 | `status` | string | `valid`、`warn`、`invalid` |
@@ -92,7 +100,8 @@ repeat       01
 | `machine` | object | 机器和 CPU 拓扑 |
 | `software` | object | 内核、perf、governor、turbo、SMT |
 | `spec` | object | SPEC 套件、编译配置、benchmark |
-| `run` | object | 副本、绑核、超时、重复次数 |
+| `workload` | object | SPEC 负载形态：rate/speed 与 single/multi |
+| `run` | object | 绑核、超时、重复次数 |
 | `perf` | object | 事件组、事件列表、采样间隔 |
 | `timing` | object | UTC 和 monotonic 时间 |
 | `validation` | object | 退出码、超时、输出匹配、实际 CPU |
@@ -109,7 +118,7 @@ repeat       01
 示例：
 
 ```text
-magi_tp/gcc16_native_base/505.mcf_r/test/single_p/20261129T125824Z/r01
+magi_tp/gcc16_native_base/505.mcf_r/test/rate_single_p/20261129T125824Z/r01
 ```
 
 旧版本 run 的 `experiment_key` 可能没有 `batch_id` 段，重建索引时以
@@ -186,19 +195,56 @@ p_cores, e_cores, pmu_p, pmu_e, default_governor, spec_label
 COPTIMIZE, CFLAGS, CXXOPTIMIZE, FOPTIMIZE, FFLAGS, LDFLAGS
 ```
 
-### 3.5 `run`
+### 3.5 `workload`
+
+`workload` 用两个正交维度描述 SPEC 负载：
+
+```text
+kind       rate | speed
+parallel   single | multi
+```
+
+组合出四类：
+
+| class | kind | parallel | 并发方式 | 典型 profile |
+|---|---|---|---|---|
+| `rate_single` | `rate` | `single` | 1 个进程 | `rate_single_p` |
+| `rate_multi` | `rate` | `multi` | N 个独立进程，`copies=N` | `rate_multi_p` |
+| `speed_single` | `speed` | `single` | 1 个线程 | `speed_single_p` |
+| `speed_multi` | `speed` | `multi` | N 个 OpenMP 线程，`threads=N` | `speed_multi_p` |
+
+字段：
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `copies` | integer | 并行副本数 |
-| `threads` | integer | 线程数，当前为 `1` |
+| `kind` | string | `rate` 或 `speed`，必须与 benchmark 的 `_r`、`_s` 后缀一致 |
+| `parallel` | string | `single` 或 `multi` |
+| `class` | string | 由 `kind` 和 `parallel` 派生，例如 `rate_multi` |
+| `copies` | integer | SPECrate 进程数；`speed` 时固定为 `1` |
+| `threads` | integer | SPECspeed OpenMP 线程数；`rate` 时固定为 `1` |
+
+约束：
+
+- `rate` 的并发由 `copies` 决定，`copies=1` 为 `single`，`copies>1` 为 `multi`。
+- `speed` 的并发由 `threads` 决定，`threads=1` 为 `single`，`threads>1` 为 `multi`。
+- `rate` 时 `threads` 必须为 `1`。
+- `speed` 时 `copies` 必须为 `1`。
+- `affinity` 的 CPU 数不能少于并发单元数。
+
+### 3.6 `run`
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
 | `affinity` | array[integer] | 允许运行的逻辑 CPU |
 | `timeout_s` | integer | 单次运行超时，单位秒 |
 | `repeat` | integer | 第几次重复，从 `1` 开始 |
 | `profile` | string | profile 名称 |
 | `batch_id` | string | 本次 collect 的批次 ID |
 
-### 3.6 `perf`
+旧 schema `1` 的 run 还包含 `copies`、`threads`。新代码读取旧 run 时，
+从 benchmark 后缀和这两个字段推导 workload。
+
+### 3.7 `perf`
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
@@ -208,7 +254,7 @@ COPTIMIZE, CFLAGS, CXXOPTIMIZE, FOPTIMIZE, FFLAGS, LDFLAGS
 | `interval_ms` | integer | `perf stat -I` 采样间隔，单位毫秒 |
 | `enabled_min_pct` | number 或 null | 所有区间中最小的 `enabled_pct` |
 
-### 3.7 `timing`
+### 3.8 `timing`
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
@@ -220,7 +266,7 @@ COPTIMIZE, CFLAGS, CXXOPTIMIZE, FOPTIMIZE, FFLAGS, LDFLAGS
 
 `stat.csv` 和 `system.csv` 的时间戳都与 `start_mono_ns` 同一时钟源。
 
-### 3.8 `validation`
+### 3.9 `validation`
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
@@ -235,7 +281,7 @@ COPTIMIZE, CFLAGS, CXXOPTIMIZE, FOPTIMIZE, FFLAGS, LDFLAGS
 `actual_cpus` 从 `/proc/<pid>/status` 的 `Cpus_allowed_list` 读取。
 `cpu_migrations` 只有采集 `system` 事件组时才有值。
 
-### 3.9 `hashes`
+### 3.10 `hashes`
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
@@ -246,12 +292,13 @@ COPTIMIZE, CFLAGS, CXXOPTIMIZE, FOPTIMIZE, FFLAGS, LDFLAGS
 | `profile_sha256` | string 或 null | profile `.toml` 哈希 |
 | `machine_sha256` | string 或 null | `machine.toml` 解析结果哈希 |
 
-### 3.10 `command`
+### 3.11 `command`
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `argv` | string | specinvoke 输出的原始命令行 |
-| `cwd` | string | 实际工作目录 |
+| `argv` | string | 第一个 copy 的 specinvoke 原始命令行 |
+| `cwd` | string | 第一个 copy 的实际工作目录 |
+| `commands` | array[object] | 每个 copy 的 argv、cwd、stdin、stdout、stderr |
 | `env_subset` | object | 关键环境变量子集 |
 
 `argv` 保留重定向符，便于追溯 SPEC 原始命令。实际执行时由 perf-data
@@ -264,7 +311,7 @@ PATH, LANG, LC_ALL, OMP_NUM_THREADS,
 GOMP_CPU_AFFINITY, KMP_AFFINITY, SPEC
 ```
 
-### 3.11 `status` 和 `quality_flags`
+### 3.12 `status` 和 `quality_flags`
 
 `status` 规则：
 
@@ -338,18 +385,14 @@ perf stat -I <interval_ms> -x, -o stat.perf.csv -e <events> -- <benchmark>
 ## 5. `stat.csv`
 
 `stat.csv` 是 `stat.perf.csv` 的结构化长表。一行对应一个事件、一个采样区间。
+当前 schema 为 `2`。
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `schema_version` | integer | 当前为 `1` |
-| `run_id` | string | run 标识 |
 | `timestamp_mono_ns` | integer | `CLOCK_MONOTONIC_RAW` 时间戳，纳秒 |
 | `event` | string | 事件全名，可能带 `/u`、`/k` |
 | `value` | integer 或空 | 区间计数 |
 | `unit` | string | 单位 |
-| `cpu` | string | CPU，当前为空 |
-| `pid` | string | PID，当前为空 |
-| `tid` | string | TID，当前为空 |
 | `enabled_ns` | integer | 事件启用时间，纳秒 |
 | `running_ns` | integer | 实际计数时间，纳秒 |
 | `enabled_pct` | number | `running_ns / enabled_ns * 100` |
@@ -359,20 +402,30 @@ perf stat -I <interval_ms> -x, -o stat.perf.csv -e <events> -- <benchmark>
 - `timestamp_mono_ns = meta.timing.start_mono_ns + time_s * 1e9`。
 - `running_ns` 由 `enabled_ns * enabled_pct / 100` 反算。
 - `value` 为空表示该区间没有计数，不是 0。
-- `cpu`、`pid`、`tid` 当前按进程采集，不填值。
+- run 身份来自目录名和 `meta.json`，不在每行重复。
+- 当前采集是进程级聚合，不写 per-CPU/per-thread 列。
 - 同一时间戳下通常有事件组中的全部事件。
+
+旧 schema `1` 文件多出这些列：
+
+```text
+schema_version, run_id, cpu, pid, tid
+```
+
+`read_stat_csv` 读取时按实际 header 兼容旧文件。新文件不再写这些列。
 
 ## 6. `system.csv`
 
-背景负载长表。一行对应一个采样点、一个指标。
+背景负载长表。一行对应一个采样点、一个指标。当前 schema 为 `2`。
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `schema_version` | integer | 当前为 `1` |
 | `timestamp_mono_ns` | integer | `CLOCK_MONOTONIC_RAW` 时间戳，纳秒 |
 | `metric` | string | 指标名 |
 | `value` | number 或空 | 指标值 |
 | `unit` | string | 单位 |
+
+旧 schema `1` 文件还包含 `schema_version` 列。
 
 当前采集的指标：
 
@@ -418,6 +471,24 @@ benchmark 的 stdout，由 perf-data 直接捕获。可以为空。
 
 benchmark 和 perf 的 stderr。可以为空。采集失败时优先查这个文件。
 
+### `commands.json`
+
+仅多副本 run 写入。记录每个 copy 的 `argv`、`cwd`、stdin、stdout、stderr。
+`perf_data.launch` 读这个文件并行启动所有 copy。
+
+### `commands.result.json`
+
+仅多副本 run 写入。记录每个 copy 的退出码。`meta.validation.exit_code`
+是所有 copy 的最大退出码。
+
+### `copy-NN.stdout` / `copy-NN.stderr`
+
+仅多副本 run 写入。第 `NN` 个 copy 的 stdout/stderr。编号从 `00` 开始。
+
+### `copy-NN/`
+
+仅多副本 run 写入。第 `NN` 个 copy 的 benchmark 输出文件，例如 `mcf.out`。
+
 ### `specdiff.txt`
 
 输出校验结果，纯文本。每行形如：
@@ -439,7 +510,7 @@ benchmark 输出文件，由 perf-data 从 SPEC 运行目录复制到 raw run �
 
 ## 8. `data/index.parquet`
 
-run 级索引。每个 `meta.json` 一行，当前 43 列。
+run 级索引。每个 `meta.json` 一行，当前 47 列。
 
 生成命令：
 
@@ -468,7 +539,11 @@ data/raw/**/stat.csv
 | `suite` | string | SPEC 套件 |
 | `size` | string | 输入规模 |
 | `tune` | string | `base` 或 `peak` |
-| `copies` | integer | 副本数 |
+| `workload_kind` | string | `rate` 或 `speed` |
+| `workload_parallel` | string | `single` 或 `multi` |
+| `workload_class` | string | `rate_single`、`rate_multi`、`speed_single`、`speed_multi` |
+| `copies` | integer | SPECrate 进程数 |
+| `threads` | integer | SPECspeed 线程数 |
 | `affinity` | string | CPU 列表，逗号连接 |
 | `profile` | string | profile |
 | `event_group` | string | 事件组 |
@@ -510,6 +585,9 @@ data/raw/**/stat.csv
 
 特征未出现在当前事件组时为空。
 
+事件名按叶子名匹配，不依赖 PMU 前缀。`cpu_core/cycles/u` 和
+`cpu_atom/cycles/` 都归一为 `cycles`，因此 P 核和 E 核共用同一套特征列。
+
 例如：
 
 ```text
@@ -535,7 +613,7 @@ cache 事件组  → l1_*、llc_* 有值，ipc、branch_* 为空
 
 ## 9. `data/summary.parquet`
 
-批次内重复 run 的统计汇总。当前 26 列。
+批次内重复 run 的统计汇总。当前 33 列。
 
 生成命令：
 
@@ -550,12 +628,19 @@ machine
 spec_config
 benchmark
 size
+tune
+workload_kind
+workload_parallel
+workload_class
+copies
+threads
+affinity
 profile
 event_group
 batch_id
 ```
 
-一行代表同一批次、同一配置下的一组重复 run。
+一行代表同一批次、同一配置、同一负载形态下的一组重复 run。
 
 ### 9.1 维度字段
 
@@ -565,6 +650,13 @@ batch_id
 | `spec_config` | string | SPEC 编译配置 |
 | `benchmark` | string | benchmark |
 | `size` | string | 输入规模 |
+| `tune` | string | `base` 或 `peak` |
+| `workload_kind` | string | `rate` 或 `speed` |
+| `workload_parallel` | string | `single` 或 `multi` |
+| `workload_class` | string | 四类之一 |
+| `copies` | integer | SPECrate 进程数 |
+| `threads` | integer | SPECspeed 线程数 |
+| `affinity` | string | CPU 列表，逗号连接 |
 | `profile` | string | profile |
 | `event_group` | string | 事件组 |
 | `batch_id` | string | 批次 |
@@ -621,11 +713,12 @@ runs = valid_runs + invalid_runs + warn_runs
 
 ### 9.5 当前实现注意
 
-`summary.parquet` 的均值、标准差和方差当前对组内所有 run 计算，包括
-`invalid` 和 `warn` run。`valid_runs` 只用于计数，没有过滤统计输入。
+`summary.parquet` 的均值、标准差和方差只用 `status == "valid"` 的 run。
+`warn` 和 `invalid` run 只计入 `runs`、`valid_runs`、`invalid_runs`，不参与
+统计。某组没有 valid run 时，统计列为空。
 
-分组键也不包含 `tune`、`copies`、`affinity`，目前依靠 `batch_id` 和
-`profile` 隐式区分。
+分组键包含 `tune`、`workload_*`、`copies`、`threads`、`affinity`，不同负载
+形态不会混合。
 
 ## 10. 重建关系
 
@@ -654,13 +747,15 @@ perf-data summary
 
 | 文件 | schema_version |
 |---|---|
-| `meta.json` | 顶层 `1` |
+| `meta.json` | 当前 `2` |
+| `meta.workload` | 当前 `2` |
 | `meta.machine` | 当前 `2` |
-| `stat.csv` | `1` |
-| `system.csv` | `1` |
+| `stat.csv` | 当前 `2`，旧文件为 `1` |
+| `system.csv` | 当前 `2`，旧文件为 `1` |
 | `stat.perf.csv` | perf 原始格式，无 schema_version |
 | `index.parquet` | 无列，schema 见 `schemas/index.schema.json` |
 | `summary.parquet` | 无列，schema 见 `schemas/summary.schema.json` |
 
-旧 run 可能保持旧字段，例如 `machine.p_cores`、`machine.e_cores`。新代码读取
-旧 `meta.json` 做索引时，按实际字段尽力提取；需要完整一致性时重新采集。
+旧 run 可能保持旧字段，例如 `machine.p_cores`、`machine.e_cores`，以及
+`run.copies`、`run.threads`。新代码读取旧 `meta.json` 做索引时，按实际字段
+尽力推导 workload；需要完整一致性时重新采集。

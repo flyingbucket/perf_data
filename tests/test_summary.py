@@ -25,8 +25,14 @@ def _meta(run_id: str, repeat: int) -> dict:
             "size": "test",
             "tune": "base",
         },
-        "run": {
+        "workload": {
+            "kind": "rate",
+            "parallel": "single",
+            "class": "rate_single",
             "copies": 1,
+            "threads": 1,
+        },
+        "run": {
             "affinity": [0],
             "profile": "single_p",
             "repeat": repeat,
@@ -64,7 +70,7 @@ def _run(tmp_path: Path, repeat: int) -> Path:
             enabled_pct=100.0,
         ),
     ]
-    write_stat_csv(run_dir / "stat.csv", run_id, rows)
+    write_stat_csv(run_dir / "stat.csv", rows)
     return run_dir
 
 

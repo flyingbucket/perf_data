@@ -6,17 +6,12 @@ import csv
 from dataclasses import dataclass
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 CSV_HEADER = [
-    "schema_version",
-    "run_id",
     "timestamp_mono_ns",
     "event",
     "value",
     "unit",
-    "cpu",
-    "pid",
-    "tid",
     "enabled_ns",
     "running_ns",
     "enabled_pct",
@@ -59,10 +54,10 @@ def parse_perf_stat(path: Path, start_mono_ns: int) -> list[StatRow]:
         value = _parse_count(fields[1])
         enabled_ns = _parse_int(fields[4])
         enabled_pct = _parse_float(fields[5])
-        running_ns = int(round(enabled_ns * enabled_pct / 100.0))
+        running_ns = round(enabled_ns * enabled_pct / 100.0)
         rows.append(
             StatRow(
-                timestamp_mono_ns=start_mono_ns + int(round(offset_s * 1_000_000_000)),
+                timestamp_mono_ns=start_mono_ns + round(offset_s * 1_000_000_000),
                 event=event,
                 value=value,
                 unit=fields[2],
@@ -97,7 +92,13 @@ def read_stat_csv(path: Path) -> list[StatRow]:
     return rows
 
 
-def write_stat_csv(path: Path, run_id: str, rows: list[StatRow]) -> None:
+def write_stat_csv(path: Path, rows: list[StatRow]) -> None:
+    """Write schema v2: identity comes from ``meta.json`` and the run path.
+
+    Older files have ``schema_version``, ``run_id``, ``cpu``, ``pid`` and
+    ``tid`` columns. ``read_stat_csv`` accepts both shapes.
+    """
+
     temporary = path.with_suffix(path.suffix + ".tmp")
     with temporary.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle)
@@ -105,15 +106,10 @@ def write_stat_csv(path: Path, run_id: str, rows: list[StatRow]) -> None:
         for row in rows:
             writer.writerow(
                 [
-                    SCHEMA_VERSION,
-                    run_id,
                     row.timestamp_mono_ns,
                     row.event,
                     "" if row.value is None else row.value,
                     row.unit,
-                    "",
-                    "",
-                    "",
                     row.enabled_ns,
                     row.running_ns,
                     f"{row.enabled_pct:.2f}",
@@ -122,24 +118,27 @@ def write_stat_csv(path: Path, run_id: str, rows: list[StatRow]) -> None:
     temporary.replace(path)
 
 
+def event_leaf(event: str) -> str:
+    """Drop the privilege suffix and PMU prefix from a perf event name."""
+
+    name = event[:-2] if event.endswith(("/u", "/k")) else event
+    name = name.rstrip("/")
+    return name.rsplit("/", 1)[-1]
+
+
 def summarize(rows: list[StatRow]) -> dict[str, float | int | None]:
     """Compute run-level features for a single event group."""
 
     totals: dict[str, float] = {}
     for row in rows:
         if row.value is not None:
-            totals[row.event] = totals.get(row.event, 0.0) + row.value
+            name = event_leaf(row.event)
+            totals[name] = totals.get(name, 0.0) + row.value
 
-    def event(name: str) -> float | None:
-        for key, value in totals.items():
-            if key.startswith(name):
-                return value
-        return None
-
-    cycles = event("cpu_core/cycles")
-    instructions = event("cpu_core/instructions")
-    branches = event("cpu_core/branches")
-    branch_misses = event("cpu_core/branch-misses")
+    cycles = totals.get("cycles")
+    instructions = totals.get("instructions")
+    branches = totals.get("branches")
+    branch_misses = totals.get("branch-misses")
     enabled_min = min((row.enabled_pct for row in rows), default=None)
     return {
         "cycles": cycles,

@@ -13,7 +13,12 @@ def _profile() -> Profile:
     return Profile.model_validate(
         {
             "name": "single_p",
-            "run": {"size": "test", "affinity": [0], "copies": 1},
+            "workload": {
+                "kind": "rate",
+                "parallel": "single",
+                "copies": 1,
+            },
+            "run": {"size": "test", "affinity": [0]},
             "perf": {"groups": ["base"], "interval_ms": 100},
         }
     )
@@ -58,9 +63,9 @@ def _write_run(tmp_path: Path, enabled_pct: float = 100.0) -> Path:
             enabled_pct=enabled_pct,
         ),
     ]
-    write_stat_csv(tmp_path / "stat.csv", "run-1", rows)
+    write_stat_csv(tmp_path / "stat.csv", rows)
     (tmp_path / "system.csv").write_text(
-        "schema_version,timestamp_mono_ns,metric,value,unit\n1,1,mem.total,1,KiB\n",
+        "timestamp_mono_ns,metric,value,unit\n1,mem.total,1,KiB\n",
         encoding="utf-8",
     )
     return tmp_path
@@ -104,7 +109,7 @@ def test_nonzero_exit_is_invalid(tmp_path: Path) -> None:
 def test_tail_not_counted_rows_are_ignored(tmp_path: Path) -> None:
     run_dir = _write_run(tmp_path)
     with (run_dir / "stat.csv").open("a", encoding="utf-8") as handle:
-        handle.write("1,run-1,200,cpu_core/cycles/u,,,,,,0,0,100.00\n")
+        handle.write("200,cpu_core/cycles/u,,,0,0,100.00\n")
     result = validate_run(_meta(), _profile(), run_dir, EVENTS)
     assert result.status == "valid"
     assert "event_not_counted" not in result.quality_flags
@@ -113,6 +118,6 @@ def test_tail_not_counted_rows_are_ignored(tmp_path: Path) -> None:
 def test_event_with_no_values_warns(tmp_path: Path) -> None:
     run_dir = _write_run(tmp_path)
     with (run_dir / "stat.csv").open("a", encoding="utf-8") as handle:
-        handle.write("1,run-1,200,cpu_core/branches/u,,,,,,0,0,100.00\n")
+        handle.write("200,cpu_core/branches/u,,,0,0,100.00\n")
     result = validate_run(_meta(), _profile(), run_dir, EVENTS + ["cpu_core/branches/"])
     assert "event_not_counted" in result.quality_flags

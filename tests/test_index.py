@@ -29,7 +29,14 @@ def _meta(run_id: str, status: str = "valid") -> dict:
             "size": "test",
             "tune": "base",
         },
-        "run": {"copies": 1, "affinity": [0], "profile": "single_p", "repeat": 1},
+        "workload": {
+            "kind": "rate",
+            "parallel": "single",
+            "class": "rate_single",
+            "copies": 1,
+            "threads": 1,
+        },
+        "run": {"affinity": [0], "profile": "single_p", "repeat": 1},
         "perf": {"event_group": "base", "enabled_min_pct": 100.0},
         "timing": {
             "start_utc": "2026-11-29T12:00:00Z",
@@ -53,4 +60,6 @@ def test_build_index_writes_parquet(tmp_path: Path) -> None:
     assert frame.height == 1
     assert frame["run_id"][0] == "run-1"
     assert frame["affinity"][0] == "0"
+    assert frame["workload_class"][0] == "rate_single"
+    assert frame["threads"][0] == 1
     assert frame["raw_path"][0].endswith("run-1")

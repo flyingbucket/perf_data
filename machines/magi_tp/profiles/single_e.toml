@@ -1,16 +1,21 @@
-schema_version = 1
+schema_version = 2
 name = "single_e"
+
+[workload]
+kind = "rate"
+parallel = "single"
+copies = 1
+threads = 1
 
 [run]
 size = "test"
 tune = "base"
-copies = 1
 affinity = [8]
 repeats = 3
 timeout_s = 300
 
 [perf]
-groups = ["base", "cache"]
+groups = ["base_e", "tlb_e", "cache_e"]
 interval_ms = 100
 
 [validation]

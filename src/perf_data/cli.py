@@ -130,6 +130,7 @@ def _spec_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--size", default="test")
     parser.add_argument("--tune", default="base")
     parser.add_argument("--copies", type=int, default=1)
+    parser.add_argument("--threads", type=int, default=1)
 
 
 def _run_action(args: argparse.Namespace, action: str) -> int:
@@ -143,6 +144,7 @@ def _run_action(args: argparse.Namespace, action: str) -> int:
         args.size,
         args.tune,
         args.copies,
+        args.threads,
     )
     log_dir = (
         root / "data" / "prepared" / args.machine / args.config / args.bench / args.size
@@ -165,10 +167,15 @@ def _run_action(args: argparse.Namespace, action: str) -> int:
         ),
         encoding="utf-8",
     )
-    print(f"{action} ok: {args.bench} size={args.size} tune={args.tune}")
+    print(
+        f"{action} ok: {args.bench} size={args.size} tune={args.tune} "
+        f"copies={args.copies} threads={args.threads}"
+    )
     print(f"log: {log_path}")
     if action == "runsetup":
-        run_dir = spec.find_run_dir(args.machine, args.config, args.bench, args.size)
+        run_dir = spec.find_run_dir(
+            args.machine, args.config, args.bench, args.size, args.tune
+        )
         print(f"run dir: {run_dir}")
         for command in spec.invoke(run_dir, args.machine):
             print(f"argv: {command.argv}")
@@ -249,6 +256,9 @@ def _summary(args: argparse.Namespace) -> int:
         frame = pl.read_parquet(output)
         columns = [
             "benchmark",
+            "workload_class",
+            "copies",
+            "threads",
             "profile",
             "event_group",
             "batch_id",
@@ -287,6 +297,9 @@ def _list(args: argparse.Namespace) -> int:
     columns = [
         "run_id",
         "benchmark",
+        "workload_class",
+        "copies",
+        "threads",
         "profile",
         "event_group",
         "batch_id",

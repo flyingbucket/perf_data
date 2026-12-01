@@ -33,7 +33,6 @@ def validate_run(
     flags: list[str] = []
     status = "valid"
     validation = meta["validation"]
-    perf = meta["perf"]
 
     def invalidate(flag: str) -> None:
         nonlocal status
@@ -124,6 +123,6 @@ def _csv_rows(path: Path) -> int:
 def _base_event(event: str) -> str:
     """Normalize event names: drop the privilege suffix and trailing slash."""
 
-    if event.endswith("/u") or event.endswith("/k"):
+    if event.endswith(("/u", "/k")):
         event = event[:-2]
     return event.rstrip("/")

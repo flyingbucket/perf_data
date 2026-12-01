@@ -27,7 +27,7 @@ def test_extract_features(tmp_path: Path) -> None:
         _row("cpu_core/L1-dcache-loads/u", 4000),
         _row("cpu_core/L1-dcache-load-misses/u", 200),
     ]
-    write_stat_csv(tmp_path / "stat.csv", "run-1", rows)
+    write_stat_csv(tmp_path / "stat.csv", rows)
     meta = {"timing": {"duration_s": 10.0}}
 
     features = extract_features(tmp_path, meta)

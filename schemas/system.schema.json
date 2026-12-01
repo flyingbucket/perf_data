@@ -2,15 +2,19 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.invalid/perf-data/system.schema.json",
   "title": "system background load long CSV",
-  "description": "One row per metric per sampling interval. Stored as system.csv.",
+  "description": "One row per metric per sampling interval. Stored as system.csv. Schema v2 keeps identity in meta.json and the run path.",
   "type": "object",
   "x-format": "csv",
   "x-header": true,
+  "x-schema-version": 2,
   "x-columns": [
-    { "name": "schema_version", "type": "integer" },
     { "name": "timestamp_mono_ns", "type": "integer" },
     { "name": "metric", "type": "string" },
     { "name": "value", "type": "number", "nullable": true },
     { "name": "unit", "type": "string" }
-  ]
+  ],
+  "x-legacy-v1": {
+    "description": "v1 files also contain a schema_version column.",
+    "columns": ["schema_version", "timestamp_mono_ns", "metric", "value", "unit"]
+  }
 }

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import polars as pl
 
-from .config import repo_root
+from .config import benchmark_kind, repo_root, workload_class
 from .features import FEATURE_COLUMNS, extract_features
 from .util import read_json
 
@@ -19,7 +19,11 @@ INDEX_SCHEMA: dict[str, pl.DataType] = {
     "suite": pl.String,
     "size": pl.String,
     "tune": pl.String,
+    "workload_kind": pl.String,
+    "workload_parallel": pl.String,
+    "workload_class": pl.String,
     "copies": pl.Int64,
+    "threads": pl.Int64,
     "affinity": pl.String,
     "profile": pl.String,
     "event_group": pl.String,
@@ -88,6 +92,7 @@ def _row(meta: dict, meta_path: Path, root: Path) -> dict[str, object]:
     perf = meta.get("perf", {})
     timing = meta.get("timing", {})
     machine = meta.get("machine", {})
+    kind, parallel, copies, threads = _workload(meta, spec, run)
     features = extract_features(meta_path.parent, meta)
     return {
         "run_id": meta["run_id"],
@@ -98,7 +103,11 @@ def _row(meta: dict, meta_path: Path, root: Path) -> dict[str, object]:
         "suite": spec.get("suite"),
         "size": spec.get("size"),
         "tune": spec.get("tune"),
-        "copies": run.get("copies"),
+        "workload_kind": kind,
+        "workload_parallel": parallel,
+        "workload_class": workload_class(kind, parallel),
+        "copies": copies,
+        "threads": threads,
         "affinity": ",".join(str(cpu) for cpu in run.get("affinity", [])),
         "profile": run.get("profile"),
         "event_group": perf.get("event_group"),
@@ -118,3 +127,28 @@ def _row(meta: dict, meta_path: Path, root: Path) -> dict[str, object]:
         "smt": software.get("smt"),
         "raw_path": str(meta_path.parent.relative_to(root)),
     }
+
+
+def _workload(
+    meta: dict, spec: dict, run: dict
+) -> tuple[str | None, str | None, int | None, int | None]:
+    """Read schema v2 workload fields, deriving them for legacy runs."""
+
+    workload = meta.get("workload")
+    if isinstance(workload, dict):
+        kind = workload.get("kind")
+        parallel = workload.get("parallel")
+        copies = workload.get("copies")
+        threads = workload.get("threads")
+        return kind, parallel, copies, threads
+
+    kind = benchmark_kind(str(spec.get("benchmark") or ""))
+    copies = run.get("copies") or 1
+    threads = run.get("threads") or 1
+    if kind == "speed":
+        parallel = "multi" if threads > 1 else "single"
+    elif kind == "rate":
+        parallel = "multi" if copies > 1 else "single"
+    else:
+        parallel = None
+    return kind, parallel, copies, threads

@@ -2,18 +2,23 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import signal
 import subprocess
+import sys
+import tempfile
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 
 from .config import (
     ConfigBundle,
     Profile,
+    WorkloadSection,
+    benchmark_kind,
     load_bundle,
     machine_dir,
     repo_root,
@@ -55,12 +60,22 @@ class CollectOptions:
 
 
 @dataclass
+class CopyOutcome:
+    argv: list[str]
+    cwd: Path
+    returncode: int
+    stdout_path: Path
+    stderr_path: Path
+
+
+@dataclass
 class CommandOutcome:
     returncode: int
     timed_out: bool
     stdout_path: Path
     stderr_path: Path
     allowed_cpus: list[int]
+    copies: list[CopyOutcome] = field(default_factory=list)
 
 
 @dataclass
@@ -83,17 +98,12 @@ def collect(options: CollectOptions) -> list[CollectionSummary]:
         options.config,
         options.bench,
         profile.run.size,
+        profile.run.tune,
     )
-    commands = invoke(prepared, options.machine)
-    if len(commands) != 1:
-        raise CollectError(
-            f"collect supports one benchmark command per run, got {len(commands)}; "
-            "multi-copy collection is not implemented yet"
-        )
-    command = commands[0]
+    commands = _check_commands(bundle, options.bench, invoke(prepared, options.machine))
     batch_id = _batch_id()
 
-    plan = _plan(options, bundle, groups, command, batch_id)
+    plan = _plan(options, bundle, groups, commands, batch_id)
 
     if options.dry_run:
         _print_plan(plan)
@@ -101,7 +111,7 @@ def collect(options: CollectOptions) -> list[CollectionSummary]:
 
     correctness = None
     if not options.skip_correctness:
-        correctness = _correctness_check(options, bundle, command)
+        correctness = _correctness_check(options, bundle, commands)
 
     summaries: list[CollectionSummary] = []
     stop = False
@@ -113,7 +123,7 @@ def collect(options: CollectOptions) -> list[CollectionSummary]:
                 options,
                 bundle,
                 group,
-                command,
+                commands,
                 batch_id,
                 repeat,
                 correctness,
@@ -126,16 +136,36 @@ def collect(options: CollectOptions) -> list[CollectionSummary]:
     return summaries
 
 
+def _check_commands(
+    bundle: ConfigBundle, bench: str, commands: list[SpecCommand]
+) -> list[SpecCommand]:
+    workload = bundle.profile.workload
+    bench_kind = benchmark_kind(bench)
+    if bench_kind is None:
+        raise CollectError(f"benchmark {bench!r} has no _r or _s suffix")
+    if workload.kind != bench_kind:
+        raise CollectError(
+            f"profile {bundle.profile.name!r} is {workload.kind}, "
+            f"but benchmark {bench!r} is {bench_kind}"
+        )
+    expected = workload.copies if workload.kind == "rate" else 1
+    if len(commands) != expected:
+        raise CollectError(
+            f"profile wants {expected} benchmark command(s), "
+            f"specinvoke produced {len(commands)}"
+        )
+    return commands
+
+
 def _collect_one(
     options: CollectOptions,
     bundle: ConfigBundle,
     group,
-    command: SpecCommand,
+    commands: list[SpecCommand],
     batch_id: str,
     repeat: int,
     correctness: dict | None,
 ) -> CollectionSummary:
-    machine = bundle.machine
     profile = bundle.profile
     run_id = _run_id(batch_id, profile, group.name, repeat)
     raw_root = (
@@ -161,7 +191,7 @@ def _collect_one(
     )
     sampler.start()
     try:
-        outcome = _execute(command, run_dir, profile, group)
+        outcome = _execute(commands, run_dir, profile, group)
     finally:
         sampler.stop()
     end_mono = monotonic_raw_ns()
@@ -171,12 +201,12 @@ def _collect_one(
     stat_perf = run_dir / "stat.perf.csv"
     if stat_perf.is_file():
         stat_rows = parse_perf_stat(stat_perf, start_mono)
-        write_stat_csv(run_dir / "stat.csv", run_id, stat_rows)
+        write_stat_csv(run_dir / "stat.csv", stat_rows)
 
     output_match, specdiff_path = _check_outputs(
-        options, bundle, command, run_dir, outcome, correctness
+        options, bundle, commands, run_dir, outcome, correctness
     )
-    _copy_produced_outputs(bundle, command, run_dir)
+    _copy_produced_outputs(bundle, commands, run_dir, outcome)
 
     summary = summarize(stat_rows)
     migrations = _event_total(stat_rows, "cpu-migrations")
@@ -184,7 +214,7 @@ def _collect_one(
         options,
         bundle,
         group,
-        command,
+        commands,
         run_id,
         batch_id,
         repeat,
@@ -221,12 +251,106 @@ def _collect_one(
 
 
 def _execute(
-    command: SpecCommand,
+    commands: list[SpecCommand],
     run_dir: Path,
     profile: Profile,
     group,
 ) -> CommandOutcome:
-    perf_argv = [
+    env = _workload_env(profile.workload)
+    if len(commands) == 1:
+        return _execute_single(commands[0], run_dir, profile, group, env)
+    return _execute_multi(commands, run_dir, profile, group, env)
+
+
+def _execute_single(
+    command: SpecCommand,
+    run_dir: Path,
+    profile: Profile,
+    group,
+    env: dict[str, str],
+) -> CommandOutcome:
+    perf_argv = _perf_argv(run_dir, profile, group, command.argv)
+    stdout_path = run_dir / "bench.stdout"
+    stderr_path = run_dir / "bench.stderr"
+    returncode, timed_out, allowed = _run_process(
+        perf_argv,
+        cwd=command.cwd,
+        stdout_path=stdout_path,
+        stderr_path=stderr_path,
+        stdin_command=command,
+        timeout_s=profile.run.timeout_s,
+        expected_cpus=profile.run.affinity,
+        env=env,
+    )
+    copies = [
+        CopyOutcome(
+            argv=command.argv,
+            cwd=command.cwd,
+            returncode=returncode,
+            stdout_path=stdout_path,
+            stderr_path=stderr_path,
+        )
+    ]
+    return CommandOutcome(
+        returncode=returncode,
+        timed_out=timed_out,
+        stdout_path=stdout_path,
+        stderr_path=stderr_path,
+        allowed_cpus=allowed,
+        copies=copies,
+    )
+
+
+def _execute_multi(
+    commands: list[SpecCommand],
+    run_dir: Path,
+    profile: Profile,
+    group,
+    env: dict[str, str],
+) -> CommandOutcome:
+    _jobs, copies = _write_jobs(commands, run_dir)
+    jobs_path = run_dir / "commands.json"
+    result_path = run_dir / "commands.result.json"
+    launcher = [
+        sys.executable,
+        "-m",
+        "perf_data.launch",
+        str(jobs_path),
+        str(result_path),
+    ]
+    perf_argv = _perf_argv(run_dir, profile, group, launcher)
+    stdout_path = run_dir / "bench.stdout"
+    stderr_path = run_dir / "bench.stderr"
+    returncode, timed_out, allowed = _run_process(
+        perf_argv,
+        cwd=commands[0].cwd,
+        stdout_path=stdout_path,
+        stderr_path=stderr_path,
+        stdin_command=None,
+        timeout_s=profile.run.timeout_s,
+        expected_cpus=profile.run.affinity,
+        env=env,
+    )
+    results = _read_results(result_path)
+    for index, copy in enumerate(copies):
+        copy.returncode = results.get(index, returncode)
+    return CommandOutcome(
+        returncode=returncode,
+        timed_out=timed_out,
+        stdout_path=stdout_path,
+        stderr_path=stderr_path,
+        allowed_cpus=allowed,
+        copies=copies,
+    )
+
+
+def _perf_argv(
+    run_dir: Path,
+    profile: Profile,
+    group,
+    target: list[str],
+) -> list[str]:
+    return [
         "taskset",
         "-c",
         ",".join(str(cpu) for cpu in profile.run.affinity),
@@ -240,33 +364,47 @@ def _execute(
         "-e",
         ",".join(group.events),
         "--",
-        *command.argv,
+        *target,
     ]
-    stdout_path = run_dir / "bench.stdout"
-    stderr_path = run_dir / "bench.stderr"
+
+
+def _run_process(
+    argv: list[str],
+    *,
+    cwd: Path,
+    stdout_path: Path,
+    stderr_path: Path,
+    stdin_command: SpecCommand | None,
+    timeout_s: int,
+    expected_cpus: list[int],
+    env: dict[str, str],
+) -> tuple[int, bool, list[int]]:
     timed_out = False
     allowed: list[int] = []
     with (
         stdout_path.open("wb") as stdout_handle,
         stderr_path.open("wb") as stderr_handle,
     ):
-        stdin_handle = _open_stdin(command)
+        stdin_handle = (
+            _open_stdin(stdin_command) if stdin_command else subprocess.DEVNULL
+        )
         try:
             process = subprocess.Popen(
-                perf_argv,
-                cwd=command.cwd,
+                argv,
+                cwd=cwd,
                 stdin=stdin_handle,
                 stdout=stdout_handle,
                 stderr=stderr_handle,
+                env=env,
                 start_new_session=True,
             )
         except OSError as exc:
             raise CollectError(f"cannot start perf: {exc}") from exc
         finally:
             _close_stdin(stdin_handle)
-        allowed = _read_allowed_cpus(process.pid, profile.run.affinity)
+        allowed = _read_allowed_cpus(process.pid, expected_cpus)
         try:
-            returncode = process.wait(timeout=profile.run.timeout_s)
+            returncode = process.wait(timeout=timeout_s)
         except subprocess.TimeoutExpired:
             timed_out = True
             _terminate(process)
@@ -275,13 +413,67 @@ def _execute(
                 if process.returncode is not None
                 else -signal.SIGKILL
             )
-    return CommandOutcome(
-        returncode=returncode,
-        timed_out=timed_out,
-        stdout_path=stdout_path,
-        stderr_path=stderr_path,
-        allowed_cpus=allowed,
-    )
+    return returncode, timed_out, allowed
+
+
+def _workload_env(workload: WorkloadSection) -> dict[str, str]:
+    env = os.environ.copy()
+    if workload.kind == "speed":
+        env["OMP_NUM_THREADS"] = str(workload.threads)
+        env["OMP_THREAD_LIMIT"] = str(workload.threads)
+    else:
+        env["OMP_NUM_THREADS"] = "1"
+        env["OMP_THREAD_LIMIT"] = "1"
+    return env
+
+
+def _write_jobs(
+    commands: list[SpecCommand], run_dir: Path
+) -> tuple[list[dict], list[CopyOutcome]]:
+    jobs: list[dict] = []
+    copies: list[CopyOutcome] = []
+    for index, command in enumerate(commands):
+        stdout_path = run_dir / f"copy-{index:02d}.stdout"
+        stderr_path = run_dir / f"copy-{index:02d}.stderr"
+        jobs.append(
+            {
+                "argv": command.argv,
+                "cwd": str(command.cwd),
+                "stdin": str(command.stdin) if command.stdin else None,
+                "stdout": str(stdout_path),
+                "stderr": str(stderr_path),
+                "stdout_append": False,
+                "stderr_append": False,
+                "stderr_to_stdout": command.stderr_to_stdout,
+            }
+        )
+        copies.append(
+            CopyOutcome(
+                argv=command.argv,
+                cwd=command.cwd,
+                returncode=0,
+                stdout_path=stdout_path,
+                stderr_path=stderr_path,
+            )
+        )
+    write_json(run_dir / "commands.json", jobs)
+    return jobs, copies
+
+
+def _read_results(path: Path) -> dict[int, int]:
+    if not path.is_file():
+        return {}
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    results: dict[int, int] = {}
+    for item in payload:
+        try:
+            results[int(item["index"])] = int(item["returncode"])
+        except (KeyError, TypeError, ValueError):
+            continue
+    return results
 
 
 def _open_stdin(command: SpecCommand):
@@ -351,46 +543,62 @@ def _parse_cpu_list(text: str) -> list[int]:
 def _correctness_check(
     options: CollectOptions,
     bundle: ConfigBundle,
-    command: SpecCommand,
+    commands: list[SpecCommand],
 ) -> dict:
     """Run once without perf and compare against SPEC reference outputs."""
 
     profile = bundle.profile
-    with _temporary_files() as paths:
-        stdout_path, stderr_path = paths
-        timed_out = False
-        with stdout_path.open("wb") as out, stderr_path.open("wb") as err:
-            stdin_handle = _open_stdin(command)
-            try:
-                process = subprocess.Popen(
-                    command.argv,
-                    cwd=command.cwd,
-                    stdin=stdin_handle,
-                    stdout=out,
-                    stderr=err,
-                    start_new_session=True,
-                )
-            except OSError as exc:
-                raise CollectError(f"cannot start benchmark: {exc}") from exc
-            finally:
-                _close_stdin(stdin_handle)
-            try:
-                returncode = process.wait(timeout=profile.run.timeout_s)
-            except subprocess.TimeoutExpired:
-                timed_out = True
-                _terminate(process)
-                returncode = (
-                    process.returncode
-                    if process.returncode is not None
-                    else -signal.SIGKILL
-                )
-        match, detail = _compare_outputs(
-            bundle, options.bench, command, profile, stdout_path
-        )
+    with tempfile.TemporaryDirectory(prefix="perf-data-check-") as directory:
+        base = Path(directory)
+        if len(commands) == 1:
+            copy = CopyOutcome(
+                argv=commands[0].argv,
+                cwd=commands[0].cwd,
+                returncode=0,
+                stdout_path=base / "bench.stdout",
+                stderr_path=base / "bench.stderr",
+            )
+            returncode, timed_out, _ = _run_process(
+                commands[0].argv,
+                cwd=commands[0].cwd,
+                stdout_path=copy.stdout_path,
+                stderr_path=copy.stderr_path,
+                stdin_command=commands[0],
+                timeout_s=profile.run.timeout_s,
+                expected_cpus=profile.run.affinity,
+                env=_workload_env(profile.workload),
+            )
+            copy.returncode = returncode
+            copies = [copy]
+        else:
+            _, copies = _write_jobs(commands, base)
+            jobs_path = base / "commands.json"
+            result_path = base / "commands.result.json"
+            returncode, timed_out, _ = _run_process(
+                [
+                    sys.executable,
+                    "-m",
+                    "perf_data.launch",
+                    str(jobs_path),
+                    str(result_path),
+                ],
+                cwd=commands[0].cwd,
+                stdout_path=base / "launcher.stdout",
+                stderr_path=base / "launcher.stderr",
+                stdin_command=None,
+                timeout_s=profile.run.timeout_s,
+                expected_cpus=profile.run.affinity,
+                env=_workload_env(profile.workload),
+            )
+            results = _read_results(result_path)
+            for index, copy in enumerate(copies):
+                copy.returncode = results.get(index, returncode)
+        match, detail = _compare_outputs(bundle, options.bench, profile, copies)
     record = {
         "timestamp_utc": utc_now(),
-        "argv": command.argv,
-        "cwd": str(command.cwd),
+        "argv": commands[0].argv,
+        "cwd": str(commands[0].cwd),
+        "copies": len(commands),
         "returncode": returncode,
         "timed_out": timed_out,
         "output_match": match,
@@ -414,30 +622,10 @@ def _correctness_check(
     return record
 
 
-class _temporary_files:
-    def __init__(self) -> None:
-        self.directory = None
-        self.stdout = None
-        self.stderr = None
-
-    def __enter__(self):
-        import tempfile
-
-        self.directory = tempfile.TemporaryDirectory(prefix="perf-data-check-")
-        base = Path(self.directory.name)
-        self.stdout = base / "bench.stdout"
-        self.stderr = base / "bench.stderr"
-        return self.stdout, self.stderr
-
-    def __exit__(self, *exc) -> None:
-        if self.directory is not None:
-            self.directory.cleanup()
-
-
 def _check_outputs(
     options: CollectOptions,
     bundle: ConfigBundle,
-    command: SpecCommand,
+    commands: list[SpecCommand],
     run_dir: Path,
     outcome: CommandOutcome,
     correctness: dict | None,
@@ -447,10 +635,7 @@ def _check_outputs(
         return outcome.returncode == 0 and not outcome.timed_out, None
     if correctness is not None and not correctness["output_match"]:
         return False, None
-    stdout_path = outcome.stdout_path
-    match, detail = _compare_outputs(
-        bundle, options.bench, command, profile, stdout_path
-    )
+    match, detail = _compare_outputs(bundle, options.bench, profile, outcome.copies)
     specdiff_path = run_dir / "specdiff.txt"
     specdiff_path.write_text(detail or "", encoding="utf-8")
     return match, specdiff_path
@@ -459,54 +644,60 @@ def _check_outputs(
 def _compare_outputs(
     bundle: ConfigBundle,
     bench: str,
-    command: SpecCommand,
     profile: Profile,
-    stdout_path: Path,
+    copies: list[CopyOutcome],
 ) -> tuple[bool, str]:
     root = spec_root(bundle.machine)
     specdiff = root / "bin" / "specdiff"
     details: list[str] = []
     all_match = True
-    for mapping in profile.validation.outputs:
-        expected = _reference_path(bundle, bench, profile, mapping.expected)
-        actual = run_dir_relative(stdout_path, command, mapping.actual)
-        if expected is None or not expected.is_file():
-            all_match = False
-            details.append(f"missing reference: {mapping.expected}")
-            continue
-        if actual is None or not actual.is_file():
-            all_match = False
-            details.append(f"missing output: {mapping.actual}")
-            continue
-        if specdiff.is_file():
-            completed = subprocess.run(
-                [str(specdiff), str(expected), str(actual)],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            match = completed.returncode == 0
-            details.append(
-                f"{mapping.expected} vs {mapping.actual}: rc={completed.returncode} "
-                f"{completed.stdout.strip()}{completed.stderr.strip()}"
-            )
-        else:
-            match = expected.read_bytes() == actual.read_bytes()
-            details.append(f"{mapping.expected} vs {mapping.actual}: exact={match}")
-        all_match = all_match and match
+    for index, copy in enumerate(copies):
+        for mapping in profile.validation.outputs:
+            expected = _reference_path(bundle, bench, profile, mapping.expected)
+            actual = _resolve_actual(copy, mapping.actual)
+            prefix = f"copy {index}: " if len(copies) > 1 else ""
+            if expected is None or not expected.is_file():
+                all_match = False
+                details.append(f"{prefix}missing reference: {mapping.expected}")
+                continue
+            if actual is None or not actual.is_file():
+                all_match = False
+                details.append(f"{prefix}missing output: {mapping.actual}")
+                continue
+            if specdiff.is_file():
+                completed = subprocess.run(
+                    [str(specdiff), str(expected), str(actual)],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                match = completed.returncode == 0
+                details.append(
+                    f"{prefix}{mapping.expected} vs {mapping.actual}: "
+                    f"rc={completed.returncode} "
+                    f"{completed.stdout.strip()}{completed.stderr.strip()}"
+                )
+            else:
+                match = expected.read_bytes() == actual.read_bytes()
+                details.append(
+                    f"{prefix}{mapping.expected} vs {mapping.actual}: exact={match}"
+                )
+            all_match = all_match and match
     return all_match, "\n".join(details)
 
 
-def run_dir_relative(
-    stdout_path: Path, command: SpecCommand, actual: str
-) -> Path | None:
-    """Resolve an actual output: raw run file first, then SPEC working directory."""
+def _resolve_actual(copy: CopyOutcome, actual: str) -> Path | None:
+    """Resolve a benchmark output for one copy.
 
-    if actual == stdout_path.name:
-        return stdout_path
-    if stdout_path.parent.joinpath(actual).is_file():
-        return stdout_path.parent / actual
-    candidate = command.cwd / actual
+    ``bench.stdout`` means the captured stdout of that copy. Other names first
+    look beside the captured output, then in the copy working directory.
+    """
+
+    if actual == "bench.stdout":
+        return copy.stdout_path
+    if copy.stdout_path.parent.joinpath(actual).is_file():
+        return copy.stdout_path.parent / actual
+    candidate = copy.cwd / actual
     return candidate if candidate.is_file() else None
 
 
@@ -531,21 +722,29 @@ def _reference_path(
 
 
 def _copy_produced_outputs(
-    bundle: ConfigBundle, command: SpecCommand, run_dir: Path
+    bundle: ConfigBundle,
+    commands: list[SpecCommand],
+    run_dir: Path,
+    outcome: CommandOutcome,
 ) -> None:
-    for mapping in bundle.profile.validation.outputs:
-        if mapping.actual == "bench.stdout":
-            continue
-        source = command.cwd / mapping.actual
-        if source.is_file():
-            shutil.copy2(source, run_dir / mapping.actual)
+    for index, copy in enumerate(outcome.copies):
+        target_dir = (
+            run_dir if len(outcome.copies) == 1 else run_dir / f"copy-{index:02d}"
+        )
+        for mapping in bundle.profile.validation.outputs:
+            if mapping.actual == "bench.stdout":
+                continue
+            source = copy.cwd / mapping.actual
+            if source.is_file():
+                target_dir.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, target_dir / mapping.actual)
 
 
 def _build_meta(
     options: CollectOptions,
     bundle: ConfigBundle,
     group,
-    command: SpecCommand,
+    commands: list[SpecCommand],
     run_id: str,
     batch_id: str,
     repeat: int,
@@ -561,6 +760,7 @@ def _build_meta(
 ) -> dict:
     profile = bundle.profile
     machine = bundle.machine
+    first = commands[0]
     profile_path = (
         machine_dir(options.machine, options.root) / "profiles" / f"{profile.name}.toml"
     )
@@ -593,9 +793,11 @@ def _build_meta(
                 spec_config_path(options.machine, options.config, options.root)
             ),
         },
+        "workload": {
+            **profile.workload.model_dump(),
+            "class": profile.workload.class_name,
+        },
         "run": {
-            "copies": profile.run.copies,
-            "threads": 1,
             "affinity": profile.run.affinity,
             "timeout_s": profile.run.timeout_s,
             "repeat": repeat,
@@ -626,8 +828,8 @@ def _build_meta(
             "enabled_min_pct": summary["enabled_min_pct"],
         },
         "hashes": run_hashes(
-            command.argv,
-            command.cwd,
+            first.argv,
+            first.cwd,
             options.machine,
             options.config,
             profile,
@@ -636,8 +838,18 @@ def _build_meta(
             machine,
         ),
         "command": {
-            "argv": command.raw,
-            "cwd": str(command.cwd),
+            "argv": first.raw,
+            "cwd": str(first.cwd),
+            "commands": [
+                {
+                    "argv": command.argv,
+                    "cwd": str(command.cwd),
+                    "stdin": str(command.stdin) if command.stdin else None,
+                    "stdout": str(command.stdout) if command.stdout else None,
+                    "stderr": str(command.stderr) if command.stderr else None,
+                }
+                for command in commands
+            ],
             "env_subset": env_subset(),
         },
         "notes": "",
@@ -654,7 +866,7 @@ def _event_total(rows, base: str) -> float | None:
 
 
 def _batch_id() -> str:
-    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    return datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
 
 
 def _run_id(batch_id: str, profile: Profile, group: str, repeat: int) -> str:
@@ -684,35 +896,42 @@ def _check_affinity(bundle: ConfigBundle, groups) -> None:
     unknown = [cpu for cpu in profile.run.affinity if cpu not in known]
     if unknown:
         raise CollectError(f"affinity CPUs {unknown} are not listed in machine.toml")
-    if len(profile.run.affinity) > 1:
-        raise CollectError(
-            "collect supports one CPU at a time; multi-copy profiles are not implemented"
-        )
-    cpu = profile.run.affinity[0]
-    expected_pmu = machine.pmu_for_cpu(cpu)
-    if expected_pmu:
-        for group in groups:
-            if group.pmu not in ("", "software", "all", expected_pmu):
-                raise CollectError(
-                    f"event group {group.name!r} targets PMU {group.pmu!r}, "
-                    f"but CPU {cpu} uses {expected_pmu!r}"
-                )
+
+    for group in groups:
+        if group.pmu in ("", "software", "all"):
+            continue
+        mismatched = [
+            cpu
+            for cpu in profile.run.affinity
+            if machine.pmu_for_cpu(cpu) not in (None, group.pmu)
+        ]
+        if mismatched:
+            raise CollectError(
+                f"event group {group.name!r} targets PMU {group.pmu!r}, "
+                f"but CPUs {mismatched} use a different PMU; use a homogeneous "
+                "affinity or a different event group"
+            )
 
 
 def _plan(
     options: CollectOptions,
     bundle: ConfigBundle,
     groups,
-    command: SpecCommand,
+    commands: list[SpecCommand],
     batch_id: str,
 ) -> list[str]:
+    workload = bundle.profile.workload
     lines = [
         f"machine   {options.machine}",
         f"config    {options.config}",
         f"benchmark {options.bench} size={bundle.profile.run.size}",
+        (
+            f"workload  {workload.class_name} copies={workload.copies} "
+            f"threads={workload.threads}"
+        ),
         f"profile   {bundle.profile.name} affinity={bundle.profile.run.affinity}",
-        f"command   {command.raw}",
-        f"cwd       {command.cwd}",
+        f"commands  {len(commands)}",
+        f"cwd       {commands[0].cwd}",
         "runs:",
     ]
     for repeat in range(1, (options.repeats or bundle.profile.run.repeats) + 1):

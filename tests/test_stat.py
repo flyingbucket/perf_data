@@ -30,12 +30,29 @@ def test_write_and_read_roundtrip(tmp_path: Path) -> None:
     source.write_text(SAMPLE, encoding="utf-8")
     rows = parse_perf_stat(source, start_mono_ns=0)
     output = tmp_path / "stat.csv"
-    write_stat_csv(output, "run-1", rows)
+    write_stat_csv(output, rows)
 
+    header = output.read_text(encoding="utf-8").splitlines()[0]
+    assert header == (
+        "timestamp_mono_ns,event,value,unit,enabled_ns,running_ns,enabled_pct"
+    )
     loaded = read_stat_csv(output)
     assert [row.event for row in loaded] == [row.event for row in rows]
     assert loaded[0].value == rows[0].value
     assert loaded[2].value is None
+
+
+def test_reads_legacy_v1_header(tmp_path: Path) -> None:
+    path = tmp_path / "stat.csv"
+    path.write_text(
+        "schema_version,run_id,timestamp_mono_ns,event,value,unit,cpu,pid,tid,"
+        "enabled_ns,running_ns,enabled_pct\n"
+        "1,run-1,100,cpu_core/cycles/u,10,,0,0,0,100,100,100.00\n",
+        encoding="utf-8",
+    )
+    rows = read_stat_csv(path)
+    assert len(rows) == 1
+    assert rows[0].value == 10
 
 
 def test_summarize_rates(tmp_path: Path) -> None:

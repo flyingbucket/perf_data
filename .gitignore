@@ -5,3 +5,6 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .ruff_cache/
+
+# runcpu keeps a backup of the spec config next to the original
+*.cfg.[0-9]*

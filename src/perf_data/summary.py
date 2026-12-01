@@ -14,13 +14,25 @@ GROUP_COLUMNS = [
     "spec_config",
     "benchmark",
     "size",
+    "tune",
+    "workload_kind",
+    "workload_parallel",
+    "workload_class",
+    "copies",
+    "threads",
+    "affinity",
     "profile",
     "event_group",
     "batch_id",
 ]
 
+_GROUP_TYPES: dict[str, pl.DataType] = {
+    name: (pl.Int64 if name in ("copies", "threads") else pl.String)
+    for name in GROUP_COLUMNS
+}
+
 SUMMARY_SCHEMA: dict[str, pl.DataType] = {
-    **{name: pl.String for name in GROUP_COLUMNS},
+    **_GROUP_TYPES,
     "runs": pl.Int64,
     "valid_runs": pl.Int64,
     "invalid_runs": pl.Int64,
@@ -48,25 +60,41 @@ def build_summary(root: Path | None = None) -> tuple[Path, int]:
     rows = collect_rows(root)
     frame = pl.DataFrame(rows, schema=INDEX_SCHEMA, orient="row")
     if frame.height:
+        valid = pl.col("status") == "valid"
         summary = frame.group_by(GROUP_COLUMNS, maintain_order=True).agg(
             pl.len().cast(pl.Int64).alias("runs"),
-            (pl.col("status") == "valid").sum().cast(pl.Int64).alias("valid_runs"),
+            valid.sum().cast(pl.Int64).alias("valid_runs"),
             (pl.col("status") == "invalid").sum().cast(pl.Int64).alias("invalid_runs"),
-            pl.col("ipc").mean().alias("mean_ipc"),
-            pl.col("ipc").std(ddof=1).alias("std_ipc"),
-            pl.col("ipc").var(ddof=1).alias("var_ipc"),
-            pl.col("branch_miss_rate").mean().alias("mean_branch_miss_rate"),
-            pl.col("branch_miss_rate").std(ddof=1).alias("std_branch_miss_rate"),
-            pl.col("branch_miss_rate").var(ddof=1).alias("var_branch_miss_rate"),
-            pl.col("l1_miss_rate").mean().alias("mean_l1_miss_rate"),
-            pl.col("l1_miss_rate").std(ddof=1).alias("std_l1_miss_rate"),
-            pl.col("l1_miss_rate").var(ddof=1).alias("var_l1_miss_rate"),
-            pl.col("llc_miss_rate").mean().alias("mean_llc_miss_rate"),
-            pl.col("llc_miss_rate").std(ddof=1).alias("std_llc_miss_rate"),
-            pl.col("llc_miss_rate").var(ddof=1).alias("var_llc_miss_rate"),
-            pl.col("duration_s").mean().alias("mean_duration_s"),
-            pl.col("duration_s").std(ddof=1).alias("std_duration_s"),
-            pl.col("duration_s").var(ddof=1).alias("var_duration_s"),
+            pl.col("ipc").filter(valid).mean().alias("mean_ipc"),
+            pl.col("ipc").filter(valid).std(ddof=1).alias("std_ipc"),
+            pl.col("ipc").filter(valid).var(ddof=1).alias("var_ipc"),
+            pl.col("branch_miss_rate")
+            .filter(valid)
+            .mean()
+            .alias("mean_branch_miss_rate"),
+            pl.col("branch_miss_rate")
+            .filter(valid)
+            .std(ddof=1)
+            .alias("std_branch_miss_rate"),
+            pl.col("branch_miss_rate")
+            .filter(valid)
+            .var(ddof=1)
+            .alias("var_branch_miss_rate"),
+            pl.col("l1_miss_rate").filter(valid).mean().alias("mean_l1_miss_rate"),
+            pl.col("l1_miss_rate").filter(valid).std(ddof=1).alias("std_l1_miss_rate"),
+            pl.col("l1_miss_rate").filter(valid).var(ddof=1).alias("var_l1_miss_rate"),
+            pl.col("llc_miss_rate").filter(valid).mean().alias("mean_llc_miss_rate"),
+            pl.col("llc_miss_rate")
+            .filter(valid)
+            .std(ddof=1)
+            .alias("std_llc_miss_rate"),
+            pl.col("llc_miss_rate")
+            .filter(valid)
+            .var(ddof=1)
+            .alias("var_llc_miss_rate"),
+            pl.col("duration_s").filter(valid).mean().alias("mean_duration_s"),
+            pl.col("duration_s").filter(valid).std(ddof=1).alias("std_duration_s"),
+            pl.col("duration_s").filter(valid).var(ddof=1).alias("var_duration_s"),
             pl.col("enabled_min_pct").min().alias("min_enabled_pct"),
         )
         summary = summary.select(list(SUMMARY_SCHEMA))

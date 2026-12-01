@@ -2,22 +2,35 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://example.invalid/perf-data/stat.schema.json",
   "title": "perf stat long CSV",
-  "description": "One row per event per interval. Stored as stat.csv with a header.",
+  "description": "One row per event per interval. Stored as stat.csv with a header. Schema v2 keeps identity in meta.json and the run path.",
   "type": "object",
   "x-format": "csv",
   "x-header": true,
+  "x-schema-version": 2,
   "x-columns": [
-    { "name": "schema_version", "type": "integer" },
-    { "name": "run_id", "type": "string" },
     { "name": "timestamp_mono_ns", "type": "integer" },
     { "name": "event", "type": "string" },
     { "name": "value", "type": "integer", "nullable": true },
     { "name": "unit", "type": "string" },
-    { "name": "cpu", "type": "string" },
-    { "name": "pid", "type": "string" },
-    { "name": "tid", "type": "string" },
     { "name": "enabled_ns", "type": "integer" },
     { "name": "running_ns", "type": "integer" },
     { "name": "enabled_pct", "type": "number" }
-  ]
+  ],
+  "x-legacy-v1": {
+    "description": "v1 files also contain schema_version, run_id, cpu, pid and tid columns. Readers detect them by header.",
+    "columns": [
+      "schema_version",
+      "run_id",
+      "timestamp_mono_ns",
+      "event",
+      "value",
+      "unit",
+      "cpu",
+      "pid",
+      "tid",
+      "enabled_ns",
+      "running_ns",
+      "enabled_pct"
+    ]
+  }
 }
