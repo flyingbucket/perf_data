@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import csv
-import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .config import Profile
-from .stat import read_stat_csv
+from .stat import event_leaf, read_stat_csv
 
 
 @dataclass
@@ -70,14 +69,14 @@ def validate_run(
         rows = read_stat_csv(stat_path)
         if not rows:
             invalidate("empty_stat_csv")
-        seen = {_base_event(row.event) for row in rows}
-        missing = [event for event in expected_events if _base_event(event) not in seen]
+        seen = {event_leaf(row.event) for row in rows}
+        missing = [event for event in expected_events if event_leaf(event) not in seen]
         if missing:
             invalidate("missing_events")
             flags.extend(f"missing:{event}" for event in missing)
         by_event: dict[str, list[int | None]] = {}
         for row in rows:
-            by_event.setdefault(_base_event(row.event), []).append(row.value)
+            by_event.setdefault(event_leaf(row.event), []).append(row.value)
         not_counted = sorted(
             event
             for event, values in by_event.items()
@@ -119,12 +118,3 @@ def _csv_rows(path: Path) -> int:
             return sum(1 for _ in csv.reader(handle))
     except OSError:
         return 0
-
-
-def _base_event(event: str) -> str:
-    """Normalize event names: drop modifiers, privilege suffix and trailing slash."""
-
-    event = re.sub(r":[A-Za-z]+$", "", event)
-    if event.endswith(("/u", "/k")):
-        event = event[:-2]
-    return event.rstrip("/")

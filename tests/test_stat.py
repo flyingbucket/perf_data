@@ -31,6 +31,27 @@ def test_parse_perf_stat(tmp_path: Path) -> None:
     assert rows[2].value is None
 
 
+def test_event_leaf_handles_modifier_syntaxes() -> None:
+    assert event_leaf("cycles") == "cycles"
+    assert event_leaf("cycles:u") == "cycles"
+    assert event_leaf("cycles:k") == "cycles"
+    assert event_leaf("cpu_core/cycles/u") == "cycles"
+    assert event_leaf("cpu_core/cycles/") == "cycles"
+    assert event_leaf("cpu_core/cycles:u") == "cycles"
+    assert event_leaf("dTLB-load-misses:u") == "dTLB-load-misses"
+
+
+def test_summarize_accepts_colon_modifiers(tmp_path: Path) -> None:
+    sample = """\
+0.1,2000,,cycles:u,100,100.00,,
+0.1,3000,,instructions:u,100,100.00,,
+0.2,1500,,cycles:u,100,100.00,,
+"""
+    summary = summarize(parse_perf_stat(_write(tmp_path, sample), 0))
+    assert summary["cycles"] == 3500
+    assert summary["instructions"] == 3000
+
+
 def test_write_and_read_roundtrip(tmp_path: Path) -> None:
     source = tmp_path / "stat.perf.csv"
     source.write_text(SAMPLE, encoding="utf-8")

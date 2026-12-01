@@ -78,6 +78,37 @@ def test_valid_run(tmp_path: Path) -> None:
     assert result.quality_flags == []
 
 
+def test_user_only_event_names_are_matched(tmp_path: Path) -> None:
+    rows = [
+        StatRow(
+            timestamp_mono_ns=100,
+            event="cycles:u",
+            value=1000,
+            unit="",
+            enabled_ns=100,
+            running_ns=100,
+            enabled_pct=100.0,
+        ),
+        StatRow(
+            timestamp_mono_ns=100,
+            event="instructions:u",
+            value=800,
+            unit="",
+            enabled_ns=100,
+            running_ns=100,
+            enabled_pct=100.0,
+        ),
+    ]
+    write_stat_csv(tmp_path / "stat.csv", rows)
+    (tmp_path / "system.csv").write_text(
+        "timestamp_mono_ns,metric,value,unit\n1,mem.total,1,KiB\n",
+        encoding="utf-8",
+    )
+    result = validate_run(_meta(), _profile(), tmp_path, ["cycles", "instructions"])
+    assert result.status == "valid"
+    assert result.quality_flags == []
+
+
 def test_multiplexing_warns(tmp_path: Path) -> None:
     run_dir = _write_run(tmp_path, enabled_pct=95.0)
     result = validate_run(_meta(enabled_pct=95.0), _profile(), run_dir, EVENTS)
