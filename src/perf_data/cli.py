@@ -146,7 +146,7 @@ def _run_action(args: argparse.Namespace, action: str) -> int:
     print(f"log: {log_path}")
     if action == "runsetup":
         run_dir = spec.find_run_dir(
-            args.machine, args.config, args.bench, args.size, args.copies
+            args.machine, args.config, args.bench, args.size
         )
         print(f"run dir: {run_dir}")
         for command in spec.invoke(run_dir, args.machine):

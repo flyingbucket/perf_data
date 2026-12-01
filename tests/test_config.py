@@ -74,6 +74,18 @@ def test_load_bundle_resolves_groups() -> None:
 
 
 def test_spec_label_from_cfg() -> None:
-    machine = load_machine("magi_tp", REPO_ROOT).model_copy(update={"spec_label": ""})
     cfg = REPO_ROOT / "machines/magi_tp/spec/gcc16_native_base.cfg"
-    assert spec_label(machine, cfg) == "mytest-m64"
+    assert spec_label(cfg) == "mytest-m64"
+
+
+def test_spec_label_respects_bits(tmp_path: Path) -> None:
+    cfg = tmp_path / "test.cfg"
+    cfg.write_text("%define label demo\n%   define bits 32\n", encoding="utf-8")
+    assert spec_label(cfg) == "demo-m32"
+
+
+def test_spec_label_requires_bits(tmp_path: Path) -> None:
+    cfg = tmp_path / "test.cfg"
+    cfg.write_text("%define label demo\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        spec_label(cfg)

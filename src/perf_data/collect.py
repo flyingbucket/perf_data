@@ -83,7 +83,6 @@ def collect(options: CollectOptions) -> list[CollectionSummary]:
         options.config,
         options.bench,
         profile.run.size,
-        profile.run.copies,
     )
     commands = invoke(prepared, options.machine)
     if len(commands) != 1:
@@ -571,7 +570,7 @@ def _build_meta(
                 profile.run.tune,
                 machine,
             ),
-            "label": spec_label(machine, spec_config_path(options.machine, options.config, options.root)),
+            "label": spec_label(spec_config_path(options.machine, options.config, options.root)),
         },
         "run": {
             "copies": profile.run.copies,

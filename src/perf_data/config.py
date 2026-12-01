@@ -26,7 +26,6 @@ class MachineConfig(BaseModel):
     pmu_e: str
     default_governor: str = "performance"
     spec_root: str
-    spec_label: str = ""
 
     @field_validator("p_cores", "e_cores")
     @classmethod
@@ -224,16 +223,21 @@ def load_bundle(
     )
 
 
-def spec_label(machine: MachineConfig, cfg_path: Path) -> str:
-    """Resolve the SPEC label suffix used in run directory names."""
+def spec_label(cfg_path: Path) -> str:
+    """Derive the SPEC label suffix from the compile config.
 
-    if machine.spec_label:
-        return machine.spec_label
+    SPEC builds the label as ``<label>-m<bits>``. Both values come from the
+    config file, so no per-machine label field is needed.
+    """
+
     text = cfg_path.read_text(encoding="utf-8", errors="replace")
-    match = re.search(r"^%define\s+label\s+(\S+)", text, re.MULTILINE)
-    if not match:
+    label = re.search(r"^%\s*define\s+label\s+(\S+)", text, re.MULTILINE)
+    if not label:
         raise ValueError(f"no %define label in {cfg_path}")
-    return f"{match.group(1)}-m64"
+    bits = re.search(r"^%\s*define\s+bits\s+(\d+)", text, re.MULTILINE)
+    if not bits:
+        raise ValueError(f"no %define bits in {cfg_path}")
+    return f"{label.group(1)}-m{bits.group(1)}"
 
 
 def _load_toml(path: Path) -> dict:

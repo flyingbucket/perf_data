@@ -14,5 +14,3 @@ default_governor = "performance"
 
 # SPEC CPU2017 installation, relative to the repository root.
 spec_root = "benchmark/cpu2017"
-# Effective SPEC label from spec/gcc16_native_base.cfg.
-spec_label = "mytest-m64"

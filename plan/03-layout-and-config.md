@@ -109,6 +109,8 @@ UTC 时间戳。
 - 机器相关参数（P/E 核范围、NUMA、PMU 名称）放在 `machine.toml`，不写死在脚本里。
 - 事件组放在 `events/*.toml`，每组不超过该 PMU 的可用计数器数量。
 - 编译配置、label、编译器版本、完整 flags 写入 `meta.json` 并计算哈希。
+- label 由 cfg 的 `%define label` 和 `%define bits` 推导，格式为
+  `<label>-m<bits>`，不写在 `machine.toml` 中。
 
 当前手工验证使用的 `benchmark/cpu2017/config/mytest.cfg` 不进入版本库。
 正式配置迁移到 `machines/magi_tp/spec/`。

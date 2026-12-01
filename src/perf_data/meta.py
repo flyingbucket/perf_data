@@ -46,7 +46,7 @@ def spec_context(
         "version": version,
         "config_name": config,
         "config_path": str(cfg_path),
-        "label": spec_label(machine, cfg_path),
+        "label": spec_label(cfg_path),
         "compiler": "gcc",
         "compiler_version": _command_version(["gcc", "--version"]),
         "flags": _spec_flags(text),

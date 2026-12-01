@@ -164,10 +164,7 @@ def prepare(
 
 
 def label_for(machine_name: str, config: str) -> str:
-    from .config import load_machine, repo_root
-
-    machine = load_machine(machine_name, repo_root())
-    return spec_label(machine, spec_config_path(machine_name, config))
+    return spec_label(spec_config_path(machine_name, config))
 
 
 def run_dir(
@@ -175,11 +172,18 @@ def run_dir(
     config: str,
     bench: str,
     size: str,
-    copies: int = 1,
+    copy_index: int = 0,
 ) -> Path:
     root = spec_root_for(machine_name)
     label = label_for(machine_name, config)
-    return root / "benchspec" / "CPU" / bench / "run" / f"run_base_{size}_{label}.{copies:04d}"
+    return (
+        root
+        / "benchspec"
+        / "CPU"
+        / bench
+        / "run"
+        / f"run_base_{size}_{label}.{copy_index:04d}"
+    )
 
 
 def find_run_dir(
@@ -187,11 +191,10 @@ def find_run_dir(
     config: str,
     bench: str,
     size: str,
-    copies: int = 1,
 ) -> Path:
     """Find the prepared run directory, preferring the highest numbered one."""
 
-    expected = run_dir(machine_name, config, bench, size, copies)
+    expected = run_dir(machine_name, config, bench, size)
     if expected.is_dir():
         return expected
     root = spec_root_for(machine_name)
