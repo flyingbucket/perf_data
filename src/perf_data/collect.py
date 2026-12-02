@@ -35,6 +35,7 @@ from .meta import (
     spec_context,
 )
 from .spec import SpecCommand, find_run_dir, invoke, spec_root
+from .static import ensure_static
 from .stat import event_leaf, parse_perf_stat, summarize, write_stat_csv
 from .system import SystemSampler
 from .util import monotonic_raw_ns, sanitize_name, utc_now, write_json
@@ -108,6 +109,14 @@ def collect(options: CollectOptions) -> list[CollectionSummary]:
     if options.dry_run:
         _print_plan(plan)
         return []
+
+    try:
+        static_file = ensure_static(bundle.machine, options.machine, options.root)
+    except OSError as exc:
+        print(f"warning: could not write static snapshot: {exc}", file=sys.stderr)
+    else:
+        if static_file is not None:
+            print(f"static    {static_file}")
 
     correctness = None
     if not options.skip_correctness:

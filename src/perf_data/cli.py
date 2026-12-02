@@ -113,6 +113,20 @@ def _parser() -> argparse.ArgumentParser:
     detect_parser.add_argument(
         "--force", action="store_true", help="overwrite a different machine config"
     )
+    detect_parser.add_argument(
+        "--static", action="store_true", help="write data/raw/<machine>/static.toml"
+    )
+    detect_parser.add_argument(
+        "--dmi",
+        action="store_true",
+        help="read DIMM details with dmidecode (may require root)",
+    )
+    detect_parser.add_argument(
+        "--memory-channels",
+        type=int,
+        default=None,
+        help="populate memory channel count for the bandwidth estimate",
+    )
 
     list_parser = sub.add_parser("list", help="query the run index")
     list_parser.add_argument("--benchmark")
@@ -218,10 +232,11 @@ def _validate(args: argparse.Namespace) -> int:
 
 def _detect_machine(args: argparse.Namespace) -> int:
     from .detect import detect, render_toml, unique_machine_id, write_machine
+    from .static import write_static
 
     root = args.root or repo_root()
     machine = detect(root, name=args.name, spec_root=args.spec_root)
-    if not args.write:
+    if not args.write and not args.static:
         sys.stdout.write(render_toml(machine))
         return 0
 
@@ -236,8 +251,18 @@ def _detect_machine(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
 
-    path = write_machine(machine, root, force=args.force)
-    print(f"wrote {path}")
+    if args.write:
+        path = write_machine(machine, root, force=args.force)
+        print(f"wrote {path}")
+
+    if args.static:
+        static_file = write_static(
+            machine,
+            root,
+            dmi=args.dmi,
+            memory_channels=args.memory_channels,
+        )
+        print(f"wrote {static_file}")
     return 0
 
 
