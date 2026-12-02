@@ -67,7 +67,11 @@ def test_detect_static_cpu_cache_memory(tmp_path: Path) -> None:
     assert data["caches"][0]["type"] == "data"
     assert data["caches"][0]["size_kib"] == 32
     assert data["memory"]["total_kib"] == 16_000_000
-    assert data["memory"]["numa"][0] == {"node": 0, "total_kib": 16_000_000, "cpus": "0-3"}
+    assert data["memory"]["numa"][0] == {
+        "node": 0,
+        "total_kib": 16_000_000,
+        "cpus": "0-3",
+    }
 ```
 
 ```python
@@ -94,7 +98,9 @@ def test_detect_static_keeps_hybrid_cache_geometries(tmp_path: Path) -> None:
         cpuinfo_path=_fake_cpuinfo(tmp_path),
         meminfo_path=_fake_meminfo(tmp_path),
     )
-    assert sorted(cache["size_kib"] for cache in data["caches"] if cache["level"] == 2) == [
+    assert sorted(
+        cache["size_kib"] for cache in data["caches"] if cache["level"] == 2
+    ) == [
         1024,
         2048,
     ]
@@ -198,6 +204,7 @@ Memory Device
 \tPart Number: KF548C38-16
 \tRank: 1
 """
+
 
 def test_dmi_memory_and_bandwidth(monkeypatch) -> None:
     monkeypatch.setattr("perf_data.static._run_dmidecode", lambda: DMI_SAMPLE)

@@ -73,7 +73,9 @@ def _fake_static_system(tmp_path: Path) -> Path:
         siblings = "0-1" if cpu < 2 else "2-3"
         topology = cpu_base / f"cpu{cpu}" / "topology"
         topology.mkdir(parents=True, exist_ok=True)
-        (topology / "thread_siblings_list").write_text(siblings + "\n", encoding="utf-8")
+        (topology / "thread_siblings_list").write_text(
+            siblings + "\n", encoding="utf-8"
+        )
         (topology / "core_id").write_text(f"{core_id}\n", encoding="utf-8")
         (topology / "physical_package_id").write_text("0\n", encoding="utf-8")
         cpufreq = cpu_base / f"cpu{cpu}" / "cpufreq"
@@ -99,12 +101,8 @@ def _fake_static_system(tmp_path: Path) -> Path:
             shared=siblings,
             ways=8,
         )
-        _add_cache(
-            sys_root, cpu=cpu, level=2, size="1024K", shared=siblings, ways=16
-        )
-        _add_cache(
-            sys_root, cpu=cpu, level=3, size="16384K", shared="0-3", ways=16
-        )
+        _add_cache(sys_root, cpu=cpu, level=2, size="1024K", shared=siblings, ways=16)
+        _add_cache(sys_root, cpu=cpu, level=3, size="16384K", shared="0-3", ways=16)
 
     node = sys_root / "devices" / "system" / "node" / "node0"
     node.mkdir(parents=True, exist_ok=True)
@@ -188,9 +186,9 @@ def test_detect_static_cpu_cache_memory(tmp_path: Path) -> None:
     assert data["caches"][0]["size_kib"] == 32
     assert data["caches"][0]["shared_cpu_list"] == "0-1"
     assert data["caches"][0]["instances"] == 2
-    assert next(
-        cache["instances"] for cache in data["caches"] if cache["level"] == 3
-    ) == 1
+    assert (
+        next(cache["instances"] for cache in data["caches"] if cache["level"] == 3) == 1
+    )
     assert data["memory"]["total_kib"] == 16_000_000
     assert data["memory"]["swap_total_kib"] == 2_000_000
     assert data["memory"]["hugepages_total"] == 4
@@ -234,9 +232,10 @@ def test_detect_static_keeps_hybrid_cache_geometries(tmp_path: Path) -> None:
         cpuinfo_path=_fake_cpuinfo(tmp_path),
         meminfo_path=_fake_meminfo(tmp_path),
     )
-    assert {
-        cache["size_kib"] for cache in data["caches"] if cache["level"] == 2
-    } == {1024, 2048}
+    assert {cache["size_kib"] for cache in data["caches"] if cache["level"] == 2} == {
+        1024,
+        2048,
+    }
 
 
 def test_static_toml_round_trip_and_idempotence(tmp_path: Path) -> None:
@@ -280,9 +279,7 @@ def test_static_toml_round_trip_and_idempotence(tmp_path: Path) -> None:
         )
         == path
     )
-    assert (
-        tomllib.loads(path.read_text(encoding="utf-8"))["fingerprint"] == "different"
-    )
+    assert tomllib.loads(path.read_text(encoding="utf-8"))["fingerprint"] == "different"
 
 
 DMI_SAMPLE = """\
