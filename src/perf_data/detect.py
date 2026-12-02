@@ -360,7 +360,7 @@ def _cpu_dirs(sys_root: Path):
 
 
 def _system_id() -> str:
-    for path in (_DMI_UUID, _MACHINE_ID):
+    for path in (_MACHINE_ID, _DMI_UUID):
         text = _read_text(path).strip()
         if text and set(text) != {"0"}:
             return text

@@ -1,7 +1,4 @@
 schema_version = 1
 name = "tlb"
 pmu = ""
-events = [
-  "dTLB-load-misses",
-  "iTLB-load-misses",
-]
+events = ["dTLB-load-misses", "iTLB-load-misses"]

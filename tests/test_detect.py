@@ -19,6 +19,19 @@ def test_parse_cpu_list() -> None:
     assert parse_cpu_list("0-2,5,7-8\n") == [0, 1, 2, 5, 7, 8]
 
 
+def test_system_id_does_not_depend_on_root(tmp_path: Path, monkeypatch) -> None:
+    machine_id = tmp_path / "machine-id"
+    machine_id.write_text("stable-machine-id\n", encoding="utf-8")
+    product_uuid = tmp_path / "product_uuid"
+    product_uuid.write_text("root-only-uuid\n", encoding="utf-8")
+    monkeypatch.setattr("perf_data.detect._MACHINE_ID", machine_id)
+    monkeypatch.setattr("perf_data.detect._DMI_UUID", product_uuid)
+
+    from perf_data.detect import _system_id
+
+    assert _system_id() == "stable-machine-id"
+
+
 def test_default_machine_id() -> None:
     assert default_machine_id("MAGI-tp") == "magi_tp"
     assert default_machine_id("localhost.localdomain") == "localhost_localdomain"

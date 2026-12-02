@@ -11,10 +11,10 @@ perf-data build    --machine magi_tp --config gcc16_native_base \
 perf-data prepare  --machine magi_tp --config gcc16_native_base \
                    --bench 505.mcf_r --size test
 
-perf-data collect  --machine magi_tp --profile single_p \
+perf-data collect  --machine magi_tp --profile rate_single_p \
                    --bench 505.mcf_r --repeat 3
 
-perf-data validate --run-id 20261129T194016Z_single_p_base_r01
+perf-data validate --run-id 20261129T194016Z_rate_single_p_base_r01
 perf-data index
 perf-data summary
 perf-data list     --benchmark 505.mcf_r --group base
@@ -57,7 +57,7 @@ perf-data export   --dataset-version v001
 
 ```text
 <batch_id>_<profile>_<event_group>_r<repeat>
-20261129T130926Z_single_p_base_r01
+20261129T130926Z_rate_single_p_base_r01
 ```
 
 `batch_id` 是一次 `collect` 调用的 UTC 时间戳。同一次调用的所有重复共享

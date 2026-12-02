@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import csv
-import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -120,12 +119,20 @@ def write_stat_csv(path: Path, rows: list[StatRow]) -> None:
 
 
 def event_leaf(event: str) -> str:
-    """Drop colon modifiers, the privilege suffix and the PMU prefix."""
+    """Drop privilege modifiers and the PMU prefix from a perf event name.
 
-    name = re.sub(r":[A-Za-z]+$", "", event)
+    Perf writes modifiers either as a legacy trailing path (``/u``, ``/k``)
+    or, when it falls back to user-only counting, as a colon suffix
+    (``cycles:u``). Both forms must reduce to the configured base name.
+    """
+
+    name = event.strip()
     if name.endswith(("/u", "/k")):
         name = name[:-2]
     name = name.rstrip("/")
+    base, sep, modifiers = name.rpartition(":")
+    if sep and base and modifiers and set(modifiers) <= {"u", "k"}:
+        name = base
     return name.rsplit("/", 1)[-1]
 
 

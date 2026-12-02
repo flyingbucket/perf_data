@@ -85,7 +85,7 @@ data/raw/<machine>/<spec_config>/<bench>/<size>/<run_id>/
 统一的 `perf-data` CLI 替代“每个 benchmark 一个 shell 脚本”：
 
 ```text
-perf-data detect-machine [--write]
+perf-data detect-machine [--write] [--static] [--dmi] [--memory-channels N]
 perf-data build    --machine <name> --config <cfg> --bench <bench> --size <size>
 perf-data prepare  --machine <name> --config <cfg> --bench <bench> --size <size>
 perf-data collect  --machine <name> --profile <profile> --bench <bench> --repeat N
@@ -135,6 +135,9 @@ machines/<machine>/
 └── profiles/*.toml   # 规模、副本数、绑核、重复次数、采样间隔
 ```
 
+不参与采集决策的详细硬件画像放在 `data/raw/<machine>/static.toml`，
+由 `detect-machine --static` 或首次 `collect` 生成。
+
 ### 技术选型
 
 - 编排层首版使用 Python：配置解析、进程管理、元数据、parquet 和后续 ML 衔接成本最低。
@@ -146,128 +149,225 @@ machines/<machine>/
 
 ```text
 .
-├── README.md                   # 项目概览、目标、架构、技术设计
-├── plan.md                     # 计划索引
-├── plan/                       # 详细设计文档
+├── README.md                   # 项目概览、快速开始、使用说明
+├── docs/
+│   ├── cli.md                  # CLI 子命令详解
+│   ├── data-schema.md          # raw 数据和 parquet schema
+│   └── plans/                  # 设计文档、阶段计划、实施计划
 ├── pyproject.toml              # Python 项目配置
 ├── src/perf_data/              # 统一采集 CLI
-├── benchmark/                  # SPEC 套件安装位置，gitignore
+├── scripts/                    # 薄封装脚本
 ├── machines/                   # 每台机器的配置
-├── schemas/                    # meta.json、CSV、parquet schema
+├── schemas/                    # meta、stat、system、index、summary schema
+├── benchmark/                  # SPEC 安装位置，gitignore
 └── data/                       # 生成的数据，gitignore
 ```
 
 ## 当前状态
 
-阶段 0 和阶段 1 已完成（2026-11-29）。
+阶段 0 和阶段 1 已完成。
 
 已实现：
 
-- `perf-data build`：调用 `runcpu --action=build`。
-- `perf-data prepare`：调用 `runcpu --action=runsetup`，用 `specinvoke -n -n` 解析真实 argv 和工作目录。
-- `perf-data collect`：绑核、`perf stat -I` 采集、系统采样、输出校验、`meta.json`。
-- `perf-data validate`：重新校验已有 run。
-- `perf-data index`：生成 `data/index.parquet`，含 IPC、分支误预测率、cache miss rate 等 run 级特征。
-- `perf-data summary`：按批次汇总重复 run 的均值和标准差。
-- `perf-data list`：按 benchmark、profile、事件组、批次过滤索引。
-- `machines/magi_tp/` 的 machine、SPEC、events、profiles 配置。
-- `schemas/` 的 meta、stat、system、index、summary schema。
-
-已验证：
-
-- SPEC CPU2017 1.0.5 安装完整，harness 可用。
-- `505.mcf_r` 和 `605.mcf_s` 的 `test` 数据集在本机编译通过。
-- `505.mcf_r` 的 benchmark 输出与 SPEC 参考输出一致。
-- 单 P 核 `base`、`cache` 各 3 次重复全部 valid。
-- `enabled_pct=100`，`actual_cpus=[0]`，输出校验通过。
-- `data/index.parquet` 可查询每个 run 的 IPC、分支误预测率、cache miss rate 和运行时间。
-- `data/summary.parquet` 记录每批重复的均值和标准差。
-- 四类 workload 的 `collect --dry-run` 均通过，命令数和并发参数符合预期。
-
-说明：`605.mcf_s` 的 `test` 数据集当前没有 SPEC 参考输出文件，因此
-`speed_*` profile 不配置 `[[validation.outputs]]`，只用退出码判断正确性。
-
-当前支持：
-
+- `detect-machine`：探测 CPU 拓扑、PMU、NUMA、cache 和机器指纹。
+- `detect-machine --static`：生成 `data/raw/<machine>/static.toml`，记录完整静态硬件画像。
+- `detect-machine --dmi`：可选读取 DIMM 明细，普通用户自动通过 `sudo` 提权。
+- `build`、`prepare`、`collect`、`validate`、`index`、`summary`、`list`。
+- `collect` 首次运行前自动补齐 `static.toml`，`--dry-run` 不写。
 - 四类 workload：`rate_single`、`rate_multi`、`speed_single`、`speed_multi`。
-- SPECrate 多副本：一个 `perf stat` 聚合所有 copy。
-- SPECspeed 多线程：`OMP_NUM_THREADS` 控制线程数。
-- 事件组：`base`、`tlb`、`cache`、`system`，E 核对应 `base_e`、`tlb_e`、`cache_e`。
+- Intel 混合架构 P/E 核配置：`magi_tp`。
+- AMD 单 PMU 配置：`magi_desktop`。
+- 事件组：`base`、`tlb`、`cache`、`system`，以及 E 核事件组。
 
 待实现：
 
-- 阶段 2：`topdown` 事件组实采，E 核批量采集。
-- 数据集导出 `features.parquet`、`labels.parquet`。
-- 按 benchmark 自动选择参考输出文件，减少 profile 中的输出映射。
+- 阶段 2：`topdown` 事件组实采、E 核批量采集。
+- `features.parquet`、`labels.parquet` 导出。
+- 按 benchmark 自动选择参考输出文件。
 
-## 四类采集任务
+## 快速开始
 
-本轮固定四个采集目标，覆盖 rate/speed 与 single/multi 的四种组合。
+### 1. 准备环境
 
-### 选定 benchmark
-
-同一程序同时提供 SPECrate 和 SPECspeed 版本，便于横向比较：
-
-| 类别 | workload class | benchmark | 并发方式 | profile |
-|---|---|---|---|---|
-| 单线程吞吐 | `rate_single` | `505.mcf_r` | 1 个进程，`copies=1` | `rate_single_p` |
-| 多线程吞吐 | `rate_multi` | `505.mcf_r` | 8 个进程，`copies=8` | `rate_multi_p` |
-| 单线程速度 | `speed_single` | `605.mcf_s` | 1 个线程，`threads=1` | `speed_single_p` |
-| 多线程速度 | `speed_multi` | `605.mcf_s` | 8 个 OpenMP 线程，`threads=8` | `speed_multi_p` |
-
-这里“多线程吞吐”实际是 SPECrate 多进程吞吐，用 `copies` 增加独立进程；
-“多线程速度”实际是 SPECspeed OpenMP 多线程，用 `threads` 增加线程。
-
-### 编译与运行配置
-
-机器：`magi_tp`，配置：`gcc16_native_base`，规模：`test`，tune：`base`。
-
-```text
-machines/magi_tp/machine.toml
-machines/magi_tp/spec/gcc16_native_base.cfg
-machines/magi_tp/events/base.toml
-machines/magi_tp/events/tlb.toml
-machines/magi_tp/events/cache.toml
-machines/magi_tp/profiles/rate_single_p.toml
-machines/magi_tp/profiles/rate_multi_p.toml
-machines/magi_tp/profiles/speed_single_p.toml
-machines/magi_tp/profiles/speed_multi_p.toml
-```
-
-每个 profile 都采集四个事件组：
-
-```text
-base   cpu_core/cycles, instructions, branches, branch-misses
-tlb    cpu_core/dTLB-load-misses, iTLB-load-misses
-cache  cpu_core/L1-dcache-loads/misses, LLC-loads/misses
-system task-clock, context-switches, cpu-migrations, page-faults
-```
-
-单线程 profile 默认 `repeats=3`，多线程 profile 默认 `repeats=1`。
-
-### 一键串行脚本
-
-`scripts/collect_all_magi_tp.sh` 按 `rate_single → rate_multi → speed_single → speed_multi`
-串行执行。每类先 `prepare`，再 `collect`，最后重建索引和汇总。
+需要 Linux、`perf`、`uv` 和可用的 SPEC CPU2017 安装。
 
 ```bash
-# 完整采集：编译 + prepare + collect + index + summary
+uv sync
+```
+
+先确认 perf 能开硬件事件：
+
+```bash
+perf stat -e cycles,instructions,branches,branch-misses -- sleep 0.2
+```
+
+失败时先处理 `perf_event_paranoid` 或内核 perf 支持，不要直接开始采集。
+
+SPEC 路径按以下顺序解析：
+
+```text
+--spec-root
+$SPEC
+benchmark/cpu2017
+```
+
+### 2. 探测本机
+
+```bash
+# 写入 machines/<machine_id>/machine.toml
+uv run perf-data detect-machine --write
+
+# 额外写入 data/raw/<machine_id>/static.toml
+uv run perf-data detect-machine --write --static
+
+# 可选：读取内存条明细
+uv run perf-data detect-machine --write --static --dmi
+```
+
+`machine.toml` 是采集配置，包含：
+
+- `machine_id`、`hostname`、`cpu_model`、`fingerprint`
+- `spec_root`
+- `core_groups`：CPU 列表、P/E 角色、PMU、SMT、最大频率
+- `numa_nodes`、`l3_kib`
+
+`static.toml` 是硬件快照，不参与采集决策，包含：
+
+- `[platform]`：主板、BIOS、架构
+- `[cpu]`：vendor、family、model、stepping、microcode、flags、物理核、SMT
+- `[[cpu.cores]]`：每个物理核的逻辑 CPU 列表
+- `[[caches]]`：L1/L2/L3 的容量、关联度、行大小、共享 CPU
+- `[memory]`：总内存、swap、hugepage、NUMA、通道数、理论带宽
+- `[dmi]`：DIMM 类型、容量、速率、槽位
+
+`--dmi` 只让 `dmidecode` 走 sudo，不需要也不建议运行
+`sudo perf-data`。DMI 在无 tty 环境可能失败，可先执行：
+
+```bash
+sudo -v
+uv run perf-data detect-machine --write --static --dmi
+```
+
+通道数优先从 DMI 的 `Bank Locator` 推断，例如 `P0 CHANNEL B`。
+推断不到时才使用 `--memory-channels N` 作为回退。
+
+### 3. 机器目录
+
+每台机器一套独立配置：
+
+```text
+machines/<machine>/
+├── machine.toml
+├── spec/*.cfg
+├── events/*.toml
+└── profiles/*.toml
+```
+
+仓库自带两套：
+
+| 机器 | CPU | PMU 模型 | 事件前缀 | profile 后缀 |
+|---|---|---|---|---|
+| `magi_tp` | Intel 混合架构 | `cpu_core` / `cpu_atom` | 需要 | `_p` / `_e` |
+| `magi_desktop` | AMD Ryzen 7 8700F | `cpu` | 不需要 | 无 |
+
+新机器没有配置时，复制一套同类目录，再改 `machine.toml`、事件组、编译配置和绑核。
+
+### 4. 单次采集
+
+以 `magi_tp` 的 `rate_single_p` 为例：
+
+```bash
+uv run perf-data build \
+  --machine magi_tp \
+  --config gcc16_native_base \
+  --bench 505.mcf_r \
+  --size test \
+  --tune base \
+  --copies 1
+
+uv run perf-data prepare \
+  --machine magi_tp \
+  --config gcc16_native_base \
+  --bench 505.mcf_r \
+  --size test \
+  --tune base \
+  --copies 1
+
+uv run perf-data collect \
+  --machine magi_tp \
+  --profile rate_single_p \
+  --config gcc16_native_base \
+  --bench 505.mcf_r \
+  --repeat 3 \
+  --group base,tlb,cache,system
+```
+
+后处理：
+
+```bash
+uv run perf-data index
+uv run perf-data summary
+uv run perf-data list --status valid
+```
+
+注意：
+
+- `build` 每个 benchmark 只需执行一次。
+- `prepare` 必须紧挨着对应的 `collect`。SPEC run 目录名不包含 copies/threads，
+  切换并发数会改写同一个 `.0000` 入口。
+- `collect` 的 `size`、`tune`、`copies`、`threads`、`affinity`、`repeats`
+  来自 profile，不从命令行传。
+- 一个 run 只采一个事件组。不同事件组来自不同 benchmark 执行。
+
+### 5. 四类批量采集
+
+四类 workload 固定为：
+
+| class | benchmark | 并发 | magi_tp profile | magi_desktop profile |
+|---|---|---|---|---|
+| `rate_single` | `505.mcf_r` | 1 进程 | `rate_single_p` | `rate_single` |
+| `rate_multi` | `505.mcf_r` | 8 进程 | `rate_multi_p` | `rate_multi` |
+| `speed_single` | `605.mcf_s` | 1 线程 | `speed_single_p` | `speed_single` |
+| `speed_multi` | `605.mcf_s` | 8 线程 | `speed_multi_p` | `speed_multi` |
+
+`rate` 用 `copies` 增加独立进程；`speed` 用 `threads` 增加 OpenMP 线程。
+
+串行脚本：
+
+```bash
+# 完整流程：build + prepare + collect + index + summary
 scripts/collect_all_magi_tp.sh
 
 # 只检查流程，不跑 benchmark
 scripts/collect_all_magi_tp.sh --dry-run
 
-# 已编译，跳过 build 直接采集
+# 已编译，跳过 build
 scripts/collect_all_magi_tp.sh --skip-build
 
 # 只跑其中两类
 scripts/collect_all_magi_tp.sh --only rate_single,speed_multi
 
-# 遇到 invalid run 继续，而不是停止
+# 遇到 invalid run 继续
 scripts/collect_all_magi_tp.sh --keep-going
 ```
 
-脚本会把输出同时写入 `data/logs/collect_all_<UTC>.log`。可用环境变量覆盖默认值：
+脚本默认根据主机名选择机器目录。`--detect` 只刷新 `machine.toml`，不写
+`static.toml`：
+
+```bash
+scripts/collect_all_magi_tp.sh --detect
+uv run perf-data detect-machine --write --static
+```
+
+AMD 机器没有 `system` 事件组时，要覆盖事件组：
+
+```bash
+MACHINE=magi_desktop \
+EVENT_GROUPS=base,tlb,cache \
+scripts/collect_all_magi_tp.sh
+```
+
+可用环境变量：
 
 ```bash
 MACHINE=magi_tp \
@@ -284,183 +384,98 @@ SPEED_MULTI_THREADS=8 \
 scripts/collect_all_magi_tp.sh
 ```
 
-`--detect` 会先刷新 `machine.toml`：
+日志写入 `data/logs/collect_all_<UTC>.log`。
 
-```bash
-scripts/collect_all_magi_tp.sh --detect
+## 事件组与可用性
+
+当前事件组：
+
+```text
+base    cycles, instructions, branches, branch-misses
+tlb     dTLB/iTLB load misses
+cache   L1 data cache、LLC 或通用 cache 事件
+system  task-clock, context-switches, cpu-migrations, page-faults
 ```
 
-### 换机器
+机器差异：
 
-脚本默认按主机名自动选择 `machines/<machine_id>/`。新机器第一次运行：
+- `magi_tp` 是 Intel 混合架构，事件必须带 `cpu_core/` 或 `cpu_atom/` 前缀。
+- `magi_desktop` 是 AMD，使用通用事件名，例如 `cycles`、`l1-dcache-loads`。
+- 事件名大小写不敏感比较，但传给 `perf stat -e` 时保留配置原文。
+- `perf` 在受限权限下可能给事件加 `:u` 后缀，代码已统一归一化。
 
-```bash
-./scripts/collect_all_magi_tp.sh --detect --dry-run
-```
-
-`--detect` 读取 sysfs 和 `/proc/cpuinfo`，重写对应 `machine.toml`。
-`--dry-run` 只准备 run 目录并打印计划。
-
-注意：
-
-- 机器目录还需要 `events/`、`profiles/` 和 `spec/`。仓库已带
-  `magi_desktop`（AMD Ryzen 7 8700F）的一套配置。
-- 新机器未配置时，先复制一套同类配置，再改 `machine.toml`、事件组和绑核。
-- AMD 没有 Intel 的 `cpu_core`、`cpu_atom` PMU。`magi_desktop` 用不带前缀的
-  通用事件：`cycles`、`instructions`、`branches`、`branch-misses`、
-  `dTLB-load-misses`、`L1-dcache-loads`、`LLC-loads` 等。
-- 采集前先确认硬件事件可用：
+新增或修改事件前先检查：
 
 ```bash
-perf stat -e cycles,instructions,branches,branch-misses -- sleep 0.2
+perf list
+perf stat -e cycles,instructions -- sleep 0.2
 ```
 
-如果这条命令失败，`perf stat -I` 采集也会失败，需要先修内核 perf 或权限。
+列在 `perf list` 里不等于当前内核和权限一定能开。采集报 `missing_events`
+时先改事件组，不要忽略校验结果。
 
-### 完整运行命令
+## 常见问题
 
-脚本内部执行的就是下面这些命令。手动执行时，先编译两个 benchmark。
-`build` 每个 benchmark 只需执行一次。
+### `perf stat` 直接失败
+
+先检查：
 
 ```bash
-uv run perf-data detect-machine --write
-
-uv run perf-data build \
-  --machine magi_tp \
-  --config gcc16_native_base \
-  --bench 505.mcf_r \
-  --size test \
-  --tune base \
-  --copies 1
-
-uv run perf-data build \
-  --machine magi_tp \
-  --config gcc16_native_base \
-  --bench 605.mcf_s \
-  --size test \
-  --tune base \
-  --threads 8
+cat /proc/sys/kernel/perf_event_paranoid
+perf stat -e cycles -- sleep 0.2
 ```
 
-按四类依次准备和采集。`prepare` 必须紧挨着对应的 `collect`：SPEC 的 run
-目录名不包含 copies，切换并发数会改写同一个 `.0000` 入口。
+需要内核计数时，降低 paranoid 或使用有权限的配置。
 
-```bash
-# 1. 单线程吞吐：505.mcf_r，1 copy
-uv run perf-data prepare \
-  --machine magi_tp \
-  --config gcc16_native_base \
-  --bench 505.mcf_r \
-  --size test \
-  --tune base \
-  --copies 1
+### 采集报 `missing_events`
 
-uv run perf-data collect \
-  --machine magi_tp \
-  --profile rate_single_p \
-  --config gcc16_native_base \
-  --bench 505.mcf_r \
-  --repeat 3 \
-  --group base,tlb,cache,system
+某个事件没有被 perf 接受或没有产生样本。查看 run 目录中的
+`stat.perf.csv`、`bench.stderr`，再用 `perf list` 确认事件名。
+不要只看退出码。
 
-# 2. 多线程吞吐：505.mcf_r，8 copies
-uv run perf-data prepare \
-  --machine magi_tp \
-  --config gcc16_native_base \
-  --bench 505.mcf_r \
-  --size test \
-  --tune base \
-  --copies 8
+### DMI 读取失败
 
-uv run perf-data collect \
-  --machine magi_tp \
-  --profile rate_multi_p \
-  --config gcc16_native_base \
-  --bench 505.mcf_r \
-  --repeat 1 \
-  --group base,tlb,cache,system
+`static.toml` 中会出现：
 
-# 3. 单线程速度：605.mcf_s，1 thread
-uv run perf-data prepare \
-  --machine magi_tp \
-  --config gcc16_native_base \
-  --bench 605.mcf_s \
-  --size test \
-  --tune base \
-  --threads 1
-
-uv run perf-data collect \
-  --machine magi_tp \
-  --profile speed_single_p \
-  --config gcc16_native_base \
-  --bench 605.mcf_s \
-  --repeat 3 \
-  --group base,tlb,cache,system
-
-# 4. 多线程速度：605.mcf_s，8 threads
-uv run perf-data prepare \
-  --machine magi_tp \
-  --config gcc16_native_base \
-  --bench 605.mcf_s \
-  --size test \
-  --tune base \
-  --threads 8
-
-uv run perf-data collect \
-  --machine magi_tp \
-  --profile speed_multi_p \
-  --config gcc16_native_base \
-  --bench 605.mcf_s \
-  --repeat 1 \
-  --group base,tlb,cache,system
+```toml
+[dmi]
+available = false
+reason = "dmidecode unavailable or requires root"
 ```
 
-采集完成后重建索引和汇总：
+在交互终端重跑，或先 `sudo -v`。如果出现
+`reason = "no memory devices reported"`，说明固件没有提供可解析的 DIMM 记录，
+不是权限问题。DMI 只影响内存条明细和带宽估算，不影响 perf 采集。
 
-```bash
-uv run perf-data index
-uv run perf-data summary
-uv run perf-data list --benchmark 505.mcf_r --status valid
-uv run perf-data list --benchmark 605.mcf_s --status valid
-```
+### 主机名冲突
 
-需要重新校验某个 run：
+默认机器名来自 hostname。写入时如果已有目录的 `fingerprint` 不同，
+会自动追加指纹前 8 位，例如 `magi_tp-79860928`。
+确认是同一台机器后，用 `--name` 指定目录，或删除旧目录。
+
+### run 是 invalid
+
+先看 `meta.json` 的 `quality_flags`：
 
 ```bash
 uv run perf-data validate --run-id <run_id>
 ```
 
-### 采集前检查
-
-可先对四类任务分别做 dry run，不执行 benchmark：
-
-```bash
-uv run perf-data prepare --machine magi_tp --config gcc16_native_base --bench 505.mcf_r --size test --tune base --copies 1
-uv run perf-data collect --machine magi_tp --profile rate_single_p --config gcc16_native_base --bench 505.mcf_r --repeat 3 --group base,tlb,cache,system --dry-run
-
-uv run perf-data prepare --machine magi_tp --config gcc16_native_base --bench 505.mcf_r --size test --tune base --copies 8
-uv run perf-data collect --machine magi_tp --profile rate_multi_p --config gcc16_native_base --bench 505.mcf_r --repeat 1 --group base,tlb,cache,system --dry-run
-
-uv run perf-data prepare --machine magi_tp --config gcc16_native_base --bench 605.mcf_s --size test --tune base --threads 1
-uv run perf-data collect --machine magi_tp --profile speed_single_p --config gcc16_native_base --bench 605.mcf_s --repeat 3 --group base,tlb,cache,system --dry-run
-
-uv run perf-data prepare --machine magi_tp --config gcc16_native_base --bench 605.mcf_s --size test --tune base --threads 8
-uv run perf-data collect --machine magi_tp --profile speed_multi_p --config gcc16_native_base --bench 605.mcf_s --repeat 1 --group base,tlb,cache,system --dry-run
-```
+再检查退出码、超时、SPEC 输出、`enabled_pct` 和实际绑核。
 
 ## 文档索引
 
-- [数据 schema](docs/data-schema.md)
 - [CLI 子命令](docs/cli.md)
-- [计划总览](plan.md)
-- [目标与范围](plan/01-goals-and-scope.md)
-- [总体架构](plan/02-architecture.md)
-- [目录与配置](plan/03-layout-and-config.md)
-- [Runner 与运行流程](plan/04-runner-and-workflow.md)
-- [数据模型](plan/05-data-model.md)
-- [实现方式](plan/06-implementation.md)
-- [阶段计划](plan/07-roadmap.md)
-- [风险与约束](plan/08-risks.md)
+- [数据 schema](docs/data-schema.md)
+- [计划与设计文档](docs/plans/README.md)
+- [目标与范围](docs/plans/01-goals-and-scope.md)
+- [总体架构](docs/plans/02-architecture.md)
+- [目录与配置](docs/plans/03-layout-and-config.md)
+- [Runner 与运行流程](docs/plans/04-runner-and-workflow.md)
+- [数据模型](docs/plans/05-data-model.md)
+- [实现方式](docs/plans/06-implementation.md)
+- [阶段计划](docs/plans/07-roadmap.md)
+- [风险与约束](docs/plans/08-risks.md)
 
 ## 范围边界
 
