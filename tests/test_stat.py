@@ -2,7 +2,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from perf_data.stat import parse_perf_stat, read_stat_csv, summarize, write_stat_csv
+from perf_data.stat import (
+    event_leaf,
+    parse_perf_stat,
+    read_stat_csv,
+    summarize,
+    write_stat_csv,
+)
 
 SAMPLE = """\
 # started on Sun Nov 29 20:57:13 2026
@@ -69,3 +75,10 @@ def _write(directory: Path, text: str) -> Path:
     path = directory / "sample.csv"
     path.write_text(text, encoding="utf-8")
     return path
+
+
+def test_event_leaf_normalizes_modifiers() -> None:
+    assert event_leaf("cpu_core/cycles/u") == "cycles"
+    assert event_leaf("cpu_core/L1-dcache-loads/") == "L1-dcache-loads"
+    assert event_leaf("task-clock:u") == "task-clock"
+    assert event_leaf("cpu-migrations:u") == "cpu-migrations"

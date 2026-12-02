@@ -2,11 +2,11 @@
 # Run the full four-workload SPEC collection serially.
 #
 # Usage:
-#   scripts/collect_all.sh                 # build, prepare and collect for real
-#   scripts/collect_all.sh --dry-run       # prepare + print plans, no benchmark
-#   scripts/collect_all.sh --skip-build    # collect without recompiling
-#   scripts/collect_all.sh --only rate_single,speed_multi
-#   scripts/collect_all.sh --detect        # refresh machine.toml first
+#   scripts/collect_all_magi_tp.sh                 # build, prepare and collect for real
+#   scripts/collect_all_magi_tp.sh --dry-run       # prepare + print plans, no benchmark
+#   scripts/collect_all_magi_tp.sh --skip-build    # collect without recompiling
+#   scripts/collect_all_magi_tp.sh --only rate_single,speed_multi
+#   scripts/collect_all_magi_tp.sh --detect        # refresh machine.toml first
 #
 # Environment overrides:
 #   MACHINE=... CONFIG=... SIZE=... TUNE=... GROUPS=base,tlb,cache
@@ -27,7 +27,7 @@ MACHINE="${MACHINE:-magi_tp}"
 CONFIG="${CONFIG:-gcc16_native_base}"
 SIZE="${SIZE:-test}"
 TUNE="${TUNE:-base}"
-EVENT_GROUPS="${EVENT_GROUPS:-base,tlb,cache}"
+EVENT_GROUPS="${EVENT_GROUPS:-base,tlb,cache,system}"
 
 RATE_SINGLE_BENCH="${RATE_SINGLE_BENCH:-505.mcf_r}"
 RATE_MULTI_BENCH="${RATE_MULTI_BENCH:-505.mcf_r}"

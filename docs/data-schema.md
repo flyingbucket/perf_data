@@ -418,6 +418,11 @@ schema_version, run_id, cpu, pid, tid
 
 背景负载长表。一行对应一个采样点、一个指标。当前 schema 为 `2`。
 
+注意：`system.csv` 由 `SystemSampler` 读取 `/proc`、sysfs、hwmon 生成，
+不是 `events/system.toml` 的输出。`events/system.toml` 是 perf 软件事件组
+（`task-clock`、`context-switches`、`cpu-migrations`、`page-faults`），
+结果写入对应 run 的 `stat.csv`。
+
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `timestamp_mono_ns` | integer | `CLOCK_MONOTONIC_RAW` 时间戳，纳秒 |

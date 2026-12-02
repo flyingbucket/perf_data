@@ -192,7 +192,7 @@ machines/<machine>/
 - 四类 workload：`rate_single`、`rate_multi`、`speed_single`、`speed_multi`。
 - SPECrate 多副本：一个 `perf stat` 聚合所有 copy。
 - SPECspeed 多线程：`OMP_NUM_THREADS` 控制线程数。
-- 事件组：`base`、`tlb`、`cache`，E 核对应 `base_e`、`tlb_e`、`cache_e`。
+- 事件组：`base`、`tlb`、`cache`、`system`，E 核对应 `base_e`、`tlb_e`、`cache_e`。
 
 待实现：
 
@@ -234,36 +234,37 @@ machines/magi_tp/profiles/speed_single_p.toml
 machines/magi_tp/profiles/speed_multi_p.toml
 ```
 
-每个 profile 都采集三个事件组：
+每个 profile 都采集四个事件组：
 
 ```text
 base   cpu_core/cycles, instructions, branches, branch-misses
 tlb    cpu_core/dTLB-load-misses, iTLB-load-misses
 cache  cpu_core/L1-dcache-loads/misses, LLC-loads/misses
+system task-clock, context-switches, cpu-migrations, page-faults
 ```
 
 单线程 profile 默认 `repeats=3`，多线程 profile 默认 `repeats=1`。
 
 ### 一键串行脚本
 
-`scripts/collect_all.sh` 按 `rate_single → rate_multi → speed_single → speed_multi`
+`scripts/collect_all_magi_tp.sh` 按 `rate_single → rate_multi → speed_single → speed_multi`
 串行执行。每类先 `prepare`，再 `collect`，最后重建索引和汇总。
 
 ```bash
 # 完整采集：编译 + prepare + collect + index + summary
-scripts/collect_all.sh
+scripts/collect_all_magi_tp.sh
 
 # 只检查流程，不跑 benchmark
-scripts/collect_all.sh --dry-run
+scripts/collect_all_magi_tp.sh --dry-run
 
 # 已编译，跳过 build 直接采集
-scripts/collect_all.sh --skip-build
+scripts/collect_all_magi_tp.sh --skip-build
 
 # 只跑其中两类
-scripts/collect_all.sh --only rate_single,speed_multi
+scripts/collect_all_magi_tp.sh --only rate_single,speed_multi
 
 # 遇到 invalid run 继续，而不是停止
-scripts/collect_all.sh --keep-going
+scripts/collect_all_magi_tp.sh --keep-going
 ```
 
 脚本会把输出同时写入 `data/logs/collect_all_<UTC>.log`。可用环境变量覆盖默认值：
@@ -273,20 +274,20 @@ MACHINE=magi_tp \
 CONFIG=gcc16_native_base \
 SIZE=test \
 TUNE=base \
-EVENT_GROUPS=base,tlb,cache \
+EVENT_GROUPS=base,tlb,cache,system \
 RATE_SINGLE_REPEATS=3 \
 RATE_MULTI_REPEATS=1 \
 SPEED_SINGLE_REPEATS=3 \
 SPEED_MULTI_REPEATS=1 \
 RATE_MULTI_COPIES=8 \
 SPEED_MULTI_THREADS=8 \
-scripts/collect_all.sh
+scripts/collect_all_magi_tp.sh
 ```
 
 `--detect` 会先刷新 `machine.toml`：
 
 ```bash
-scripts/collect_all.sh --detect
+scripts/collect_all_magi_tp.sh --detect
 ```
 
 ### 换机器
@@ -294,7 +295,7 @@ scripts/collect_all.sh --detect
 脚本默认按主机名自动选择 `machines/<machine_id>/`。新机器第一次运行：
 
 ```bash
-./scripts/collect_all.sh --detect --dry-run
+./scripts/collect_all_magi_tp.sh --detect --dry-run
 ```
 
 `--detect` 读取 sysfs 和 `/proc/cpuinfo`，重写对应 `machine.toml`。
@@ -360,7 +361,7 @@ uv run perf-data collect \
   --config gcc16_native_base \
   --bench 505.mcf_r \
   --repeat 3 \
-  --group base,tlb,cache
+  --group base,tlb,cache,system
 
 # 2. 多线程吞吐：505.mcf_r，8 copies
 uv run perf-data prepare \
@@ -377,7 +378,7 @@ uv run perf-data collect \
   --config gcc16_native_base \
   --bench 505.mcf_r \
   --repeat 1 \
-  --group base,tlb,cache
+  --group base,tlb,cache,system
 
 # 3. 单线程速度：605.mcf_s，1 thread
 uv run perf-data prepare \
@@ -394,7 +395,7 @@ uv run perf-data collect \
   --config gcc16_native_base \
   --bench 605.mcf_s \
   --repeat 3 \
-  --group base,tlb,cache
+  --group base,tlb,cache,system
 
 # 4. 多线程速度：605.mcf_s，8 threads
 uv run perf-data prepare \
@@ -411,7 +412,7 @@ uv run perf-data collect \
   --config gcc16_native_base \
   --bench 605.mcf_s \
   --repeat 1 \
-  --group base,tlb,cache
+  --group base,tlb,cache,system
 ```
 
 采集完成后重建索引和汇总：
@@ -435,16 +436,16 @@ uv run perf-data validate --run-id <run_id>
 
 ```bash
 uv run perf-data prepare --machine magi_tp --config gcc16_native_base --bench 505.mcf_r --size test --tune base --copies 1
-uv run perf-data collect --machine magi_tp --profile rate_single_p --config gcc16_native_base --bench 505.mcf_r --repeat 3 --group base,tlb,cache --dry-run
+uv run perf-data collect --machine magi_tp --profile rate_single_p --config gcc16_native_base --bench 505.mcf_r --repeat 3 --group base,tlb,cache,system --dry-run
 
 uv run perf-data prepare --machine magi_tp --config gcc16_native_base --bench 505.mcf_r --size test --tune base --copies 8
-uv run perf-data collect --machine magi_tp --profile rate_multi_p --config gcc16_native_base --bench 505.mcf_r --repeat 1 --group base,tlb,cache --dry-run
+uv run perf-data collect --machine magi_tp --profile rate_multi_p --config gcc16_native_base --bench 505.mcf_r --repeat 1 --group base,tlb,cache,system --dry-run
 
 uv run perf-data prepare --machine magi_tp --config gcc16_native_base --bench 605.mcf_s --size test --tune base --threads 1
-uv run perf-data collect --machine magi_tp --profile speed_single_p --config gcc16_native_base --bench 605.mcf_s --repeat 3 --group base,tlb,cache --dry-run
+uv run perf-data collect --machine magi_tp --profile speed_single_p --config gcc16_native_base --bench 605.mcf_s --repeat 3 --group base,tlb,cache,system --dry-run
 
 uv run perf-data prepare --machine magi_tp --config gcc16_native_base --bench 605.mcf_s --size test --tune base --threads 8
-uv run perf-data collect --machine magi_tp --profile speed_multi_p --config gcc16_native_base --bench 605.mcf_s --repeat 1 --group base,tlb,cache --dry-run
+uv run perf-data collect --machine magi_tp --profile speed_multi_p --config gcc16_native_base --bench 605.mcf_s --repeat 1 --group base,tlb,cache,system --dry-run
 ```
 
 ## 文档索引

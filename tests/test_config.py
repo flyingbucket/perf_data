@@ -112,7 +112,7 @@ def test_four_workload_classes_load() -> None:
 
 def test_load_bundle_resolves_groups() -> None:
     bundle = load_bundle("magi_tp", "rate_single_p", "gcc16_native_base", REPO_ROOT)
-    assert set(bundle.events) == {"base", "tlb", "cache"}
+    assert set(bundle.events) == {"base", "tlb", "cache", "system"}
     assert bundle.profile.run.affinity == [0]
     assert bundle.profile.workload.class_name == "rate_single"
 

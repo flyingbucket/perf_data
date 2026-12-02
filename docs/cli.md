@@ -692,13 +692,13 @@ enabled_min_pct
 
 ## 11. 完整流程
 
-批量串行采集用 `scripts/collect_all.sh`：
+批量串行采集用 `scripts/collect_all_magi_tp.sh`：
 
 ```bash
-scripts/collect_all.sh              # build + prepare + collect + index + summary
-scripts/collect_all.sh --dry-run    # 只准备目录并打印计划
-scripts/collect_all.sh --skip-build # 跳过编译
-scripts/collect_all.sh --only rate_single,speed_multi
+scripts/collect_all_magi_tp.sh              # build + prepare + collect + index + summary
+scripts/collect_all_magi_tp.sh --dry-run    # 只准备目录并打印计划
+scripts/collect_all_magi_tp.sh --skip-build # 跳过编译
+scripts/collect_all_magi_tp.sh --only rate_single,speed_multi
 ```
 
 脚本输出同时写入 `data/logs/collect_all_<UTC>.log`。四类负载的完整手动命令见
@@ -711,19 +711,19 @@ uv run perf-data build ... --bench 605.mcf_s --size test --tune base --threads 8
 
 # 1. rate_single
 uv run perf-data prepare ... --bench 505.mcf_r --size test --tune base --copies 1
-uv run perf-data collect ... --profile rate_single_p --bench 505.mcf_r --repeat 3 --group base,tlb,cache
+uv run perf-data collect ... --profile rate_single_p --bench 505.mcf_r --repeat 3 --group base,tlb,cache,system
 
 # 2. rate_multi
 uv run perf-data prepare ... --bench 505.mcf_r --size test --tune base --copies 8
-uv run perf-data collect ... --profile rate_multi_p --bench 505.mcf_r --repeat 1 --group base,tlb,cache
+uv run perf-data collect ... --profile rate_multi_p --bench 505.mcf_r --repeat 1 --group base,tlb,cache,system
 
 # 3. speed_single
 uv run perf-data prepare ... --bench 605.mcf_s --size test --tune base --threads 1
-uv run perf-data collect ... --profile speed_single_p --bench 605.mcf_s --repeat 3 --group base,tlb,cache
+uv run perf-data collect ... --profile speed_single_p --bench 605.mcf_s --repeat 3 --group base,tlb,cache,system
 
 # 4. speed_multi
 uv run perf-data prepare ... --bench 605.mcf_s --size test --tune base --threads 8
-uv run perf-data collect ... --profile speed_multi_p --bench 605.mcf_s --repeat 1 --group base,tlb,cache
+uv run perf-data collect ... --profile speed_multi_p --bench 605.mcf_s --repeat 1 --group base,tlb,cache,system
 
 # 重建与查询
 uv run perf-data index

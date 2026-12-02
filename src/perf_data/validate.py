@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -121,8 +122,9 @@ def _csv_rows(path: Path) -> int:
 
 
 def _base_event(event: str) -> str:
-    """Normalize event names: drop the privilege suffix and trailing slash."""
+    """Normalize event names: drop modifiers, privilege suffix and trailing slash."""
 
+    event = re.sub(r":[A-Za-z]+$", "", event)
     if event.endswith(("/u", "/k")):
         event = event[:-2]
     return event.rstrip("/")

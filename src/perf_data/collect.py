@@ -35,7 +35,7 @@ from .meta import (
     spec_context,
 )
 from .spec import SpecCommand, find_run_dir, invoke, spec_root
-from .stat import parse_perf_stat, summarize, write_stat_csv
+from .stat import event_leaf, parse_perf_stat, summarize, write_stat_csv
 from .system import SystemSampler
 from .util import monotonic_raw_ns, sanitize_name, utc_now, write_json
 from .validate import validate_run
@@ -859,8 +859,7 @@ def _build_meta(
 def _event_total(rows, base: str) -> float | None:
     total = None
     for row in rows:
-        name = row.event[:-2] if row.event.endswith(("/u", "/k")) else row.event
-        if name == base and row.value is not None:
+        if event_leaf(row.event) == base and row.value is not None:
             total = (total or 0) + row.value
     return total
 

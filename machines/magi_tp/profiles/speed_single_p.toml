@@ -15,7 +15,7 @@ repeats = 3
 timeout_s = 300
 
 [perf]
-groups = ["base", "tlb", "cache"]
+groups = ["base", "tlb", "cache", "system"]
 interval_ms = 100
 
 [validation]
