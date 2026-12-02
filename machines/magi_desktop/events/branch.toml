@@ -1,0 +1,11 @@
+schema_version = 1
+name = "branch"
+pmu = ""
+events = [
+  "ex_ret_brn",
+  "ex_ret_brn_misp",
+  "ex_ret_brn_tkn",
+  "ex_ret_brn_tkn_misp",
+  "ex_ret_cond",
+  "ex_ret_ind_brch_instr",
+]

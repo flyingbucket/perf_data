@@ -1,0 +1,11 @@
+schema_version = 1
+name = "fp"
+pmu = ""
+events = [
+  "fp_ops_retired_by_width.scalar_uops_retired",
+  "fp_ops_retired_by_width.pack_128_uops_retired",
+  "fp_ops_retired_by_width.pack_256_uops_retired",
+  "fp_ops_retired_by_type.scalar_all",
+  "fp_ops_retired_by_type.vector_all",
+  "sse_avx_ops_retired.all",
+]

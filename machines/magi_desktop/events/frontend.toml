@@ -1,0 +1,11 @@
+schema_version = 1
+name = "frontend"
+pmu = ""
+events = [
+  "ic_cache_fill_l2",
+  "ic_cache_fill_sys",
+  "ic_tag_hit_miss.all_instruction_cache_accesses",
+  "op_cache_hit_miss.all_op_cache_accesses",
+  "op_cache_hit_miss.op_cache_hit",
+  "op_cache_hit_miss.op_cache_miss",
+]

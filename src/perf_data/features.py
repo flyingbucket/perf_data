@@ -39,10 +39,10 @@ def extract_features(run_dir: Path, meta: dict) -> dict[str, float | int | None]
     instructions = totals.get("instructions")
     branches = totals.get("branches")
     branch_misses = totals.get("branch-misses")
-    l1_loads = totals.get("L1-dcache-loads")
-    l1_misses = totals.get("L1-dcache-load-misses")
-    llc_loads = totals.get("LLC-loads")
-    llc_misses = totals.get("LLC-load-misses")
+    l1_loads = _total(totals, "L1-dcache-loads")
+    l1_misses = _total(totals, "L1-dcache-load-misses")
+    llc_loads = _total(totals, "LLC-loads")
+    llc_misses = _total(totals, "LLC-load-misses")
     cache_refs = totals.get("cache-references")
     cache_misses = totals.get("cache-misses")
 
@@ -83,6 +83,15 @@ def _event_totals(run_dir: Path) -> dict[str, float]:
         name = event_leaf(row.event)
         totals[name] = totals.get(name, 0.0) + row.value
     return totals
+
+
+def _total(totals: dict[str, float], name: str) -> float | None:
+    """Look up a counter with either the Intel or lowercase AMD spelling."""
+
+    for key in (name, name.lower()):
+        if key in totals:
+            return totals[key]
+    return None
 
 
 def _ratio(numerator: float | None, denominator: float | None) -> float | None:

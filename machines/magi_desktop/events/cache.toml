@@ -4,8 +4,8 @@ pmu = ""
 events = [
   "l1-dcache-loads",
   "l1-dcache-load-misses",
-  "l1-dcache-prefetches",
+  "l1-icache-loads",
+  "l1-icache-load-misses",
   "cache-references",
   "cache-misses",
-
 ]

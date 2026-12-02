@@ -712,17 +712,28 @@ enabled_min_pct
 
 ## 11. 完整流程
 
-批量串行采集用 `scripts/collect_all_magi_tp.sh`：
+批量串行采集：
 
 ```bash
-scripts/collect_all_magi_tp.sh              # build + prepare + collect + index + summary
-scripts/collect_all_magi_tp.sh --dry-run    # 只准备目录并打印计划
-scripts/collect_all_magi_tp.sh --skip-build # 跳过编译
-scripts/collect_all_magi_tp.sh --only rate_single,speed_multi
+# Intel 混合架构
+scripts/collect_all_magi_tp.sh
+
+# AMD 单 PMU
+scripts/collect_all_magi_desktop.sh
 ```
 
-脚本输出同时写入 `data/logs/collect_all_<UTC>.log`。四类负载的完整手动命令见
-仓库根目录 `README.md` 的“四类采集任务”一节。摘要：
+两个脚本都支持：
+
+```bash
+scripts/collect_all_magi_desktop.sh --dry-run    # 只准备目录并打印计划
+scripts/collect_all_magi_desktop.sh --skip-build # 跳过编译
+scripts/collect_all_magi_desktop.sh --only rate_single,speed_multi
+```
+
+`magi_desktop` 默认采集 `base,tlb,cache,branch,stall,l2,memory,frontend,fp,system`。
+`magi_tp` 默认采集 `base,tlb,cache,system`。脚本输出同时写入
+`data/logs/collect_all_<machine>_<UTC>.log`。四类负载的完整手动命令见
+仓库根目录 `README.md` 的“四类批量采集”一节。摘要（magi_tp）：
 
 ```bash
 # 编译

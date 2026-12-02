@@ -1,0 +1,11 @@
+schema_version = 1
+name = "memory"
+pmu = ""
+events = [
+  "ls_dispatch.ld_dispatch",
+  "ls_dispatch.store_dispatch",
+  "ls_stlf",
+  "ls_misal_loads.ma4k",
+  "ls_misal_loads.ma64",
+  "ls_bad_status2.stli_other",
+]

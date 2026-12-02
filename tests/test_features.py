@@ -38,3 +38,21 @@ def test_extract_features(tmp_path: Path) -> None:
     assert features["llc_miss_rate"] is None
     assert features["cycles_per_s"] == 200
     assert features["intervals"] == 1
+
+
+def test_extract_features_accepts_lowercase_amd_events(tmp_path: Path) -> None:
+    rows = [
+        _row("cycles:u", 1000),
+        _row("instructions:u", 2000),
+        _row("l1-dcache-loads:u", 400),
+        _row("l1-dcache-load-misses:u", 20),
+        _row("cache-references:u", 100),
+        _row("cache-misses:u", 10),
+    ]
+    write_stat_csv(tmp_path / "stat.csv", rows)
+
+    features = extract_features(tmp_path, {"timing": {"duration_s": 10.0}})
+    assert features["ipc"] == 2.0
+    assert features["l1_miss_rate"] == 0.05
+    assert features["cache_misses"] == 10
+    assert features["cache_miss_rate"] == 0.1

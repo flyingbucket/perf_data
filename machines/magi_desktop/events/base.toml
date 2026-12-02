@@ -6,4 +6,6 @@ events = [
   "instructions",
   "branches",
   "branch-misses",
+  "ref-cycles",
+  "stalled-cycles-frontend",
 ]

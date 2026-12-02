@@ -1,0 +1,11 @@
+schema_version = 1
+name = "stall"
+pmu = ""
+events = [
+  "ex_no_retire.all",
+  "ex_no_retire.empty",
+  "ex_no_retire.load_not_complete",
+  "ex_no_retire.not_complete",
+  "ex_no_retire.other",
+  "ex_no_retire.thread_not_selected",
+]

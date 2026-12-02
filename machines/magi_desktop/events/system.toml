@@ -1,0 +1,12 @@
+schema_version = 1
+name = "system"
+pmu = "software"
+events = [
+  "task-clock",
+  "context-switches",
+  "cpu-migrations",
+  "page-faults",
+  "minor-faults",
+  "major-faults",
+  "alignment-faults",
+]

@@ -1,0 +1,11 @@
+schema_version = 1
+name = "l2"
+pmu = ""
+events = [
+  "l2_cache_req_stat.all",
+  "l2_cache_req_stat.dc_access_in_l2",
+  "l2_cache_req_stat.dc_hit_in_l2",
+  "l2_cache_req_stat.ic_dc_miss_in_l2",
+  "l2_pf_hit_l2.all",
+  "l2_pf_miss_l2_hit_l3.all",
+]

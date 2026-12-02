@@ -177,7 +177,7 @@ machines/<machine>/
 - 四类 workload：`rate_single`、`rate_multi`、`speed_single`、`speed_multi`。
 - Intel 混合架构 P/E 核配置：`magi_tp`。
 - AMD 单 PMU 配置：`magi_desktop`。
-- 事件组：`base`、`tlb`、`cache`、`system`，以及 E 核事件组。
+- 事件组：`base`、`tlb`、`cache`、`system`，以及 E 核事件组和 AMD Zen4 扩展组。
 
 待实现：
 
@@ -335,72 +335,92 @@ uv run perf-data list --status valid
 串行脚本：
 
 ```bash
-# 完整流程：build + prepare + collect + index + summary
+# Intel 混合架构
 scripts/collect_all_magi_tp.sh
 
+# AMD 单 PMU
+scripts/collect_all_magi_desktop.sh
+
 # 只检查流程，不跑 benchmark
-scripts/collect_all_magi_tp.sh --dry-run
+scripts/collect_all_magi_desktop.sh --dry-run
 
 # 已编译，跳过 build
-scripts/collect_all_magi_tp.sh --skip-build
+scripts/collect_all_magi_desktop.sh --skip-build
 
 # 只跑其中两类
-scripts/collect_all_magi_tp.sh --only rate_single,speed_multi
+scripts/collect_all_magi_desktop.sh --only rate_single,speed_multi
 
 # 遇到 invalid run 继续
-scripts/collect_all_magi_tp.sh --keep-going
+scripts/collect_all_magi_desktop.sh --keep-going
 ```
 
 脚本默认根据主机名选择机器目录。`--detect` 只刷新 `machine.toml`，不写
 `static.toml`：
 
 ```bash
-scripts/collect_all_magi_tp.sh --detect
+scripts/collect_all_magi_desktop.sh --detect
 uv run perf-data detect-machine --write --static
 ```
 
-AMD 机器没有 `system` 事件组时，要覆盖事件组：
+`magi_desktop` 默认采集 10 个事件组：
+
+```text
+base tlb cache branch stall l2 memory frontend fp system
+```
+
+只采核心组时覆盖 `EVENT_GROUPS`：
 
 ```bash
-MACHINE=magi_desktop \
-EVENT_GROUPS=base,tlb,cache \
-scripts/collect_all_magi_tp.sh
+EVENT_GROUPS=base,tlb,cache,system \
+scripts/collect_all_magi_desktop.sh
 ```
 
 可用环境变量：
 
 ```bash
-MACHINE=magi_tp \
+MACHINE=magi_desktop \
 CONFIG=gcc16_native_base \
 SIZE=test \
 TUNE=base \
-EVENT_GROUPS=base,tlb,cache,system \
+EVENT_GROUPS=base,tlb,cache,branch,stall,l2,memory,frontend,fp,system \
 RATE_SINGLE_REPEATS=3 \
 RATE_MULTI_REPEATS=1 \
 SPEED_SINGLE_REPEATS=3 \
 SPEED_MULTI_REPEATS=1 \
 RATE_MULTI_COPIES=8 \
 SPEED_MULTI_THREADS=8 \
-scripts/collect_all_magi_tp.sh
+scripts/collect_all_magi_desktop.sh
 ```
 
-日志写入 `data/logs/collect_all_<UTC>.log`。
+日志写入 `data/logs/collect_all_magi_desktop_<UTC>.log`。
 
 ## 事件组与可用性
 
 当前事件组：
 
 ```text
-base    cycles, instructions, branches, branch-misses
-tlb     dTLB/iTLB load misses
-cache   L1 data cache、LLC 或通用 cache 事件
-system  task-clock, context-switches, cpu-migrations, page-faults
+base      cycles, instructions, branches, branch-misses
+tlb       dTLB/iTLB loads 和 misses
+cache     L1d/L1i loads、misses、cache references/misses
+system    task-clock、context switches、migrations、page faults
+```
+
+`magi_desktop` 额外使用 AMD Zen4 事件：
+
+```text
+branch    分支类型、taken/not-taken 和间接分支
+stall     retire 停顿原因：empty、load_not_complete、not_complete 等
+l2        L2 request、data/instruction hit、prefetch 命中
+memory    load/store dispatch、store-to-load forward、misaligned load
+frontend  L1i fill、op cache 访问和 miss
+fp        scalar/128/256-bit FP ops、SSE/AVX ops
 ```
 
 机器差异：
 
 - `magi_tp` 是 Intel 混合架构，事件必须带 `cpu_core/` 或 `cpu_atom/` 前缀。
-- `magi_desktop` 是 AMD，使用通用事件名，例如 `cycles`、`l1-dcache-loads`。
+- `magi_desktop` 是 AMD，使用通用事件名和 Zen4 原生事件名，例如
+  `cycles`、`l1-dcache-loads`、`l2_cache_req_stat.all`。
 - 事件名大小写不敏感比较，但传给 `perf stat -e` 时保留配置原文。
 - `perf` 在受限权限下可能给事件加 `:u` 后缀，代码已统一归一化。
 
