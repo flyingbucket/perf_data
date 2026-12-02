@@ -52,6 +52,50 @@ imc.read_bytes / imc.write_bytes
 采集频率默认 100 ms，与 `perf stat -I` 对齐。无法访问的指标不写 0，
 写 `null` 或在 `meta.json` 中标记为 unavailable。
 
+## static.toml
+
+每台机器一个 `data/raw/<machine>/static.toml`，保存不随时间变化的硬件画像。
+它不是 run 数据，不进入数据集，也不包含 `system.csv` 的采样列。
+
+```text
+schema_version, machine_id, hostname, cpu_model, fingerprint
+
+[platform]
+architecture, sys_vendor, product_name, board_name, bios_version, bios_date
+
+[cpu]
+vendor, model_name, family, model_id, stepping, microcode, flags,
+logical_cpus, physical_cores, sockets, threads_per_core, min_mhz, max_mhz
+
+[[cpu.cores]]
+package_id, core_id, cpus
+
+[[caches]]
+level, type, size_kib, ways, line_bytes, shared_cpu_list, instances
+
+[memory]
+total_kib, swap_total_kib, hugepages_total, hugepage_kib,
+channels, theoretical_bandwidth_mbps
+
+[[memory.numa]]
+node, total_kib, cpus, distance
+
+[dmi]
+available, reason
+
+[[dmi.dimms]]
+size_kib, form_factor, locator, bank_locator, type, type_detail,
+speed_mts, configured_speed_mts, manufacturer, part_number, rank,
+data_width_bits, total_width_bits, technology
+```
+
+`collect` 在首次真实运行前确保文件存在，`fingerprint` 变化时重写。
+`detect-machine --static` 可显式生成。DIMM 明细只在 `--dmi` 时读取。
+`dmidecode` 先以当前用户执行；权限不足时自动用 `sudo` 重试，可能提示
+输入密码。通道数优先从 DMI 的 `Bank Locator` 推断，例如 `P0 CHANNEL B`；
+无法推断时才使用 `--memory-channels`。理论带宽为每个已用通道的
+`速率 MT/s × 8` 之和。
+
 ## meta.json
 
 每个 run 一个 `meta.json`，至少包含：

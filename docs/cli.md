@@ -97,7 +97,7 @@ threads = 1          # speed 使用
 
 ## 3. `detect-machine`
 
-探测本机硬件，生成 `machine.toml`。
+探测本机硬件。默认打印 `machine.toml`，`--static` 可额外生成静态硬件快照。
 
 ```bash
 uv run perf-data detect-machine [options]
@@ -111,8 +111,12 @@ uv run perf-data detect-machine [options]
 | `--spec-root <path>` | 指定 SPEC 安装路径 |
 | `--write` | 写入 `machines/<machine_id>/machine.toml` |
 | `--force` | 允许覆盖指纹不同的配置 |
+| `--static` | 写入 `data/raw/<machine_id>/static.toml` |
+| `--dmi` | 用 `dmidecode` 读取 DIMM 明细，权限不足时自动走 `sudo` |
+| `--memory-channels <n>` | 指定内存通道数，作为 DMI 无法推断时的回退 |
 
-默认不写文件，只把 TOML 打印到 stdout。
+默认不写文件，只把 TOML 打印到 stdout。`--static` 可单独使用；同时指定
+`--write` 时再写 `machine.toml`。
 
 默认机器名由 hostname 推导：
 
@@ -134,6 +138,22 @@ uv run perf-data detect-machine
 ```bash
 uv run perf-data detect-machine --write
 ```
+
+生成静态硬件快照：
+
+```bash
+# machine.toml + static.toml
+uv run perf-data detect-machine --write --static
+
+# 额外读取 DIMM 明细；终端可能提示 sudo 密码
+uv run perf-data detect-machine --write --static --dmi
+
+# DMI 读不到通道信息时手动指定
+uv run perf-data detect-machine --write --static --memory-channels 2
+```
+
+`static.toml` 只保存硬件事实，不包含内核时间序列。DMI 只影响内存条明细和
+理论带宽，失败不会中断 perf 采集。
 
 指定机器名和 SPEC 路径：
 

@@ -17,6 +17,7 @@ schemas/summary.schema.json
 
 ```text
 data/raw/        不可变原始数据，一次 collect 生成一个 run 目录
+data/raw/<machine>/static.toml   机器级静态硬件快照
 data/prepared/   可重建的 build/runsetup/correctness 日志
 data/index.parquet     run 级查询表
 data/summary.parquet   批次内重复 run 的统计汇总
@@ -760,7 +761,35 @@ perf-data summary
 | `stat.perf.csv` | perf 原始格式，无 schema_version |
 | `index.parquet` | 无列，schema 见 `schemas/index.schema.json` |
 | `summary.parquet` | 无列，schema 见 `schemas/summary.schema.json` |
+| `static.toml` | 当前 `1` |
 
 旧 run 可能保持旧字段，例如 `machine.p_cores`、`machine.e_cores`，以及
 `run.copies`、`run.threads`。新代码读取旧 `meta.json` 做索引时，按实际字段
 尽力推导 workload；需要完整一致性时重新采集。
+
+## 12. `static.toml`
+
+`data/raw/<machine>/static.toml` 是机器级静态硬件快照，不属于任何 run，
+不包含内核时间序列，也不参与采集决策。由 `detect-machine --static` 显式
+生成，或由首次 `collect` 自动补齐；`--dry-run` 不写。
+
+顶层字段：
+
+```text
+schema_version, machine_id, hostname, cpu_model, fingerprint
+```
+
+| 段 | 字段 |
+|---|---|
+| `[platform]` | `architecture`、`sys_vendor`、`product_name`、`board_name`、`bios_version`、`bios_date` |
+| `[cpu]` | `vendor`、`model_name`、`family`、`model_id`、`stepping`、`microcode`、`flags`、`logical_cpus`、`physical_cores`、`sockets`、`threads_per_core`、`min_mhz`、`max_mhz` |
+| `[[cpu.cores]]` | `package_id`、`core_id`、`cpus` |
+| `[[caches]]` | `level`、`type`、`size_kib`、`ways`、`line_bytes`、`shared_cpu_list`、`instances` |
+| `[memory]` | `total_kib`、`swap_total_kib`、`hugepages_total`、`hugepage_kib`、`channels`、`theoretical_bandwidth_mbps` |
+| `[[memory.numa]]` | `node`、`total_kib`、`cpus`、`distance` |
+| `[dmi]` | `available`、`reason` |
+| `[[dmi.dimms]]` | `locator`、`bank_locator`、`type`、`type_detail`、`form_factor`、`size_kib`、`speed_mts`、`configured_speed_mts`、`manufacturer`、`part_number`、`rank`、`data_width_bits`、`total_width_bits`、`technology` |
+
+`[dmi]` 只在 `--dmi` 时读取。通道数优先从已安装 DIMM 的 `Bank Locator`
+推断，例如 `P0 CHANNEL B`；推断不到时才使用 `--memory-channels`。
+`theoretical_bandwidth_mbps` 为每个已用通道的 `速率 MT/s × 8` 之和。
