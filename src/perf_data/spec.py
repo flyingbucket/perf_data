@@ -46,6 +46,7 @@ class SpecCommand:
     stderr_append: bool = False
     stdout_append: bool = False
     stderr_to_stdout: bool = False
+    copy: int = 0
 
     def with_outputs(self, stdout: Path, stderr: Path) -> SpecCommand:
         return SpecCommand(
@@ -58,6 +59,7 @@ class SpecCommand:
             stderr_append=False,
             stdout_append=False,
             stderr_to_stdout=False,
+            copy=self.copy,
         )
 
 
@@ -183,6 +185,18 @@ def label_for(machine_name: str, config: str) -> str:
     return spec_label(spec_config_path(machine_name, config))
 
 
+def run_size(size: str, bench: str) -> str:
+    """Map the requested size to the run mode used by runcpu."""
+
+    if size == "ref":
+        kind = benchmark_kind(bench)
+        if kind == "rate":
+            return "refrate"
+        if kind == "speed":
+            return "refspeed"
+    return size
+
+
 def run_dir(
     machine_name: str,
     config: str,
@@ -193,13 +207,14 @@ def run_dir(
 ) -> Path:
     root = spec_root_for(machine_name)
     label = label_for(machine_name, config)
+    mode = run_size(size, bench)
     return (
         root
         / "benchspec"
         / "CPU"
         / bench
         / "run"
-        / f"run_{tune}_{size}_{label}.{copy_index:04d}"
+        / f"run_{tune}_{mode}_{label}.{copy_index:04d}"
     )
 
 
@@ -221,7 +236,8 @@ def find_run_dir(
         return expected
     root = spec_root_for(machine_name)
     label = label_for(machine_name, config)
-    pattern = f"run_{tune}_{size}_{label}.*"
+    mode = run_size(size, bench)
+    pattern = f"run_{tune}_{mode}_{label}.*"
     candidates = sorted((root / "benchspec" / "CPU" / bench / "run").glob(pattern))
     if not candidates:
         raise FileNotFoundError(
@@ -255,6 +271,7 @@ def parse_specinvoke(text: str, base_cwd: Path) -> list[SpecCommand]:
 
     commands: list[SpecCommand] = []
     current_cwd = base_cwd
+    current_copy = 0
     in_runs = False
     for raw_line in text.splitlines():
         line = raw_line.strip()
@@ -263,6 +280,9 @@ def parse_specinvoke(text: str, base_cwd: Path) -> list[SpecCommand]:
         if line.startswith("#"):
             if "Starting run for copy" in line:
                 in_runs = True
+                match = re.search(r"copy\s*#(\d+)", line)
+                if match:
+                    current_copy = int(match.group(1))
             continue
         if not in_runs:
             continue
@@ -274,7 +294,7 @@ def parse_specinvoke(text: str, base_cwd: Path) -> list[SpecCommand]:
             current_cwd = path if path.is_absolute() else (base_cwd / path)
             current_cwd = current_cwd.resolve()
             continue
-        commands.append(_parse_command(line, current_cwd))
+        commands.append(_parse_command(line, current_cwd, current_copy))
     return commands
 
 
@@ -284,7 +304,7 @@ def _strip_quotes(value: str) -> str:
     return value
 
 
-def _parse_command(line: str, cwd: Path) -> SpecCommand:
+def _parse_command(line: str, cwd: Path, copy: int = 0) -> SpecCommand:
     tokens = shlex.split(line)
     argv: list[str] = []
     stdin = stdout = stderr = None
@@ -344,6 +364,7 @@ def _parse_command(line: str, cwd: Path) -> SpecCommand:
         stderr_append=stderr_append,
         stdout_append=stdout_append,
         stderr_to_stdout=stderr_to_stdout,
+        copy=copy,
     )
 
 

@@ -34,7 +34,7 @@ from .meta import (
     software_state,
     spec_context,
 )
-from .spec import SpecCommand, find_run_dir, invoke, spec_root
+from .spec import SpecCommand, find_run_dir, invoke, run_size, spec_root
 from .static import ensure_static
 from .stat import event_leaf, parse_perf_stat, summarize, write_stat_csv
 from .system import SystemSampler
@@ -145,6 +145,15 @@ def collect(options: CollectOptions) -> list[CollectionSummary]:
     return summaries
 
 
+def _group_commands(commands: list[SpecCommand]) -> list[list[SpecCommand]]:
+    """Group commands by SPEC copy, keeping copy and command order."""
+
+    groups: dict[int, list[SpecCommand]] = {}
+    for command in commands:
+        groups.setdefault(command.copy, []).append(command)
+    return [groups[copy] for copy in sorted(groups)]
+
+
 def _check_commands(
     bundle: ConfigBundle, bench: str, commands: list[SpecCommand]
 ) -> list[SpecCommand]:
@@ -158,10 +167,12 @@ def _check_commands(
             f"but benchmark {bench!r} is {bench_kind}"
         )
     expected = workload.copies if workload.kind == "rate" else 1
-    if len(commands) != expected:
+    copies = _group_commands(commands)
+    if len(copies) != expected:
         raise CollectError(
-            f"profile wants {expected} benchmark command(s), "
-            f"specinvoke produced {len(commands)}"
+            f"profile wants {expected} benchmark copy/copies, "
+            f"specinvoke produced {len(copies)} copy/copies "
+            f"({len(commands)} command(s))"
         )
     return commands
 
@@ -266,9 +277,10 @@ def _execute(
     group,
 ) -> CommandOutcome:
     env = _workload_env(profile.workload)
-    if len(commands) == 1:
-        return _execute_single(commands[0], run_dir, profile, group, env)
-    return _execute_multi(commands, run_dir, profile, group, env)
+    groups = _group_commands(commands)
+    if len(groups) == 1 and len(groups[0]) == 1:
+        return _execute_single(groups[0][0], run_dir, profile, group, env)
+    return _execute_multi(groups, run_dir, profile, group, env)
 
 
 def _execute_single(
@@ -311,13 +323,13 @@ def _execute_single(
 
 
 def _execute_multi(
-    commands: list[SpecCommand],
+    groups: list[list[SpecCommand]],
     run_dir: Path,
     profile: Profile,
     group,
     env: dict[str, str],
 ) -> CommandOutcome:
-    _jobs, copies = _write_jobs(commands, run_dir)
+    _jobs, copies = _write_jobs(groups, run_dir)
     jobs_path = run_dir / "commands.json"
     result_path = run_dir / "commands.result.json"
     launcher = [
@@ -332,7 +344,7 @@ def _execute_multi(
     stderr_path = run_dir / "bench.stderr"
     returncode, timed_out, allowed = _run_process(
         perf_argv,
-        cwd=commands[0].cwd,
+        cwd=groups[0][0].cwd,
         stdout_path=stdout_path,
         stderr_path=stderr_path,
         stdin_command=None,
@@ -437,29 +449,34 @@ def _workload_env(workload: WorkloadSection) -> dict[str, str]:
 
 
 def _write_jobs(
-    commands: list[SpecCommand], run_dir: Path
+    groups: list[list[SpecCommand]], run_dir: Path
 ) -> tuple[list[dict], list[CopyOutcome]]:
     jobs: list[dict] = []
     copies: list[CopyOutcome] = []
-    for index, command in enumerate(commands):
+    for index, group in enumerate(groups):
         stdout_path = run_dir / f"copy-{index:02d}.stdout"
         stderr_path = run_dir / f"copy-{index:02d}.stderr"
+        first = group[0]
         jobs.append(
             {
-                "argv": command.argv,
-                "cwd": str(command.cwd),
-                "stdin": str(command.stdin) if command.stdin else None,
+                "cwd": str(first.cwd),
                 "stdout": str(stdout_path),
                 "stderr": str(stderr_path),
-                "stdout_append": False,
-                "stderr_append": False,
-                "stderr_to_stdout": command.stderr_to_stdout,
+                "commands": [
+                    {
+                        "argv": command.argv,
+                        "cwd": str(command.cwd),
+                        "stdin": str(command.stdin) if command.stdin else None,
+                        "stderr_to_stdout": command.stderr_to_stdout,
+                    }
+                    for command in group
+                ],
             }
         )
         copies.append(
             CopyOutcome(
-                argv=command.argv,
-                cwd=command.cwd,
+                argv=first.argv,
+                cwd=first.cwd,
                 returncode=0,
                 stdout_path=stdout_path,
                 stderr_path=stderr_path,
@@ -557,22 +574,24 @@ def _correctness_check(
     """Run once without perf and compare against SPEC reference outputs."""
 
     profile = bundle.profile
+    groups = _group_commands(commands)
     with tempfile.TemporaryDirectory(prefix="perf-data-check-") as directory:
         base = Path(directory)
-        if len(commands) == 1:
+        if len(groups) == 1 and len(groups[0]) == 1:
+            command = groups[0][0]
             copy = CopyOutcome(
-                argv=commands[0].argv,
-                cwd=commands[0].cwd,
+                argv=command.argv,
+                cwd=command.cwd,
                 returncode=0,
                 stdout_path=base / "bench.stdout",
                 stderr_path=base / "bench.stderr",
             )
             returncode, timed_out, _ = _run_process(
-                commands[0].argv,
-                cwd=commands[0].cwd,
+                command.argv,
+                cwd=command.cwd,
                 stdout_path=copy.stdout_path,
                 stderr_path=copy.stderr_path,
-                stdin_command=commands[0],
+                stdin_command=command,
                 timeout_s=profile.run.timeout_s,
                 expected_cpus=profile.run.affinity,
                 env=_workload_env(profile.workload),
@@ -580,7 +599,7 @@ def _correctness_check(
             copy.returncode = returncode
             copies = [copy]
         else:
-            _, copies = _write_jobs(commands, base)
+            _, copies = _write_jobs(groups, base)
             jobs_path = base / "commands.json"
             result_path = base / "commands.result.json"
             returncode, timed_out, _ = _run_process(
@@ -591,7 +610,7 @@ def _correctness_check(
                     str(jobs_path),
                     str(result_path),
                 ],
-                cwd=commands[0].cwd,
+                cwd=groups[0][0].cwd,
                 stdout_path=base / "launcher.stdout",
                 stderr_path=base / "launcher.stderr",
                 stdin_command=None,
@@ -607,7 +626,7 @@ def _correctness_check(
         "timestamp_utc": utc_now(),
         "argv": commands[0].argv,
         "cwd": str(commands[0].cwd),
-        "copies": len(commands),
+        "copies": len(copies),
         "returncode": returncode,
         "timed_out": timed_out,
         "output_match": match,
@@ -724,7 +743,7 @@ def _reference_path(
         / "CPU"
         / bench
         / "data"
-        / profile.run.size
+        / run_size(profile.run.size, bench)
         / "output"
         / expected
     )
@@ -938,7 +957,7 @@ def _plan(
             f"threads={workload.threads}"
         ),
         f"profile   {bundle.profile.name} affinity={bundle.profile.run.affinity}",
-        f"commands  {len(commands)}",
+        f"commands  {len(commands)} in {len(_group_commands(commands))} copy/copies",
         f"cwd       {commands[0].cwd}",
         "runs:",
     ]

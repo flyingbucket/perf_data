@@ -40,6 +40,25 @@ def test_parse_two_copies() -> None:
     assert first.stderr == RUN_DIR / "inp.err"
     assert first.stderr_append is True
     assert first.stdout_append is False
+    assert first.copy == 0
+    assert commands[1].copy == 1
+
+
+def test_multiple_commands_keep_one_copy() -> None:
+    text = """\
+# Starting run for copy #0
+cd /tmp
+/usr/bin/true > first.out
+# Starting run for copy #0
+cd /tmp
+/usr/bin/true > second.out
+"""
+    commands = parse_specinvoke(text, RUN_DIR)
+    assert [command.copy for command in commands] == [0, 0]
+    assert [command.stdout for command in commands] == [
+        Path("/tmp/first.out"),
+        Path("/tmp/second.out"),
+    ]
 
 
 def test_environment_dump_is_ignored() -> None:
