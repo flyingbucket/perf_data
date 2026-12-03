@@ -1,0 +1,8 @@
+schema_version = 1
+name = "fp_scalar"
+pmu = "cpu_core"
+events = [
+  "cpu_core/fp_arith_inst_retired.scalar/",
+  "cpu_core/fp_arith_inst_retired.scalar_single/",
+  "cpu_core/fp_arith_inst_retired.scalar_double/",
+]

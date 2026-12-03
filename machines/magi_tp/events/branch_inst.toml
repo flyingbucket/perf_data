@@ -1,0 +1,8 @@
+schema_version = 1
+name = "branch_inst"
+pmu = "cpu_core"
+events = [
+  "cpu_core/br_inst_retired.all_branches/",
+  "cpu_core/br_inst_retired.cond/",
+  "cpu_core/br_inst_retired.indirect/",
+]

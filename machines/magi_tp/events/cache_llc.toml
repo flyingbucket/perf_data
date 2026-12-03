@@ -1,0 +1,9 @@
+schema_version = 1
+name = "cache_llc"
+pmu = "cpu_core"
+events = [
+  "cpu_core/llc-loads/",
+  "cpu_core/llc-load-misses/",
+  "cpu_core/cache-references/",
+  "cpu_core/cache-misses/",
+]

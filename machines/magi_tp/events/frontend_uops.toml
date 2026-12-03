@@ -1,0 +1,8 @@
+schema_version = 1
+name = "frontend_uops"
+pmu = "cpu_core"
+events = [
+  "cpu_core/idq.mite_uops/",
+  "cpu_core/idq.dsb_uops/",
+  "cpu_core/uops_issued.any/",
+]

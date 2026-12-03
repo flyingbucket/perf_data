@@ -1,0 +1,8 @@
+schema_version = 1
+name = "fp_128b"
+pmu = "cpu_core"
+events = [
+  "cpu_core/fp_arith_inst_retired.vector/",
+  "cpu_core/fp_arith_inst_retired.128b_packed_single/",
+  "cpu_core/fp_arith_inst_retired.128b_packed_double/",
+]

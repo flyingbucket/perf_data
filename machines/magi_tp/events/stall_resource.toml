@@ -1,0 +1,7 @@
+schema_version = 1
+name = "stall_resource"
+pmu = "cpu_core"
+events = [
+  "cpu_core/resource_stalls.scoreboard/",
+  "cpu_core/resource_stalls.sb/",
+]

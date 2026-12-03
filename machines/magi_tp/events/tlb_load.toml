@@ -1,0 +1,9 @@
+schema_version = 1
+name = "tlb_load"
+pmu = "cpu_core"
+events = [
+  "cpu_core/dtlb-loads/",
+  "cpu_core/dtlb-load-misses/",
+  "cpu_core/dtlb_load_misses.stlb_hit/",
+  "cpu_core/itlb-load-misses/",
+]

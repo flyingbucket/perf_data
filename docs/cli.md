@@ -731,7 +731,7 @@ scripts/collect_all_magi_desktop.sh --only rate_single,speed_multi
 ```
 
 `magi_desktop` 默认采集 `base,tlb,cache,branch,stall,l2,memory,frontend,fp,system`。
-`magi_tp` 默认采集 `base,tlb,cache,system`。脚本输出同时写入
+`magi_tp` 默认采集 `base,tlb_load,tlb_walk,cache_l1,cache_llc,system`。脚本输出同时写入
 `data/logs/collect_all_<machine>_<UTC>.log`。四类负载的完整手动命令见
 仓库根目录 `README.md` 的“四类批量采集”一节。摘要（magi_tp）：
 
@@ -742,19 +742,19 @@ uv run perf-data build ... --bench 605.mcf_s --size test --tune base --threads 8
 
 # 1. rate_single
 uv run perf-data prepare ... --bench 505.mcf_r --size test --tune base --copies 1
-uv run perf-data collect ... --profile rate_single_p --bench 505.mcf_r --repeat 3 --group base,tlb,cache,system
+uv run perf-data collect ... --profile rate_single_p --bench 505.mcf_r --repeat 3 --group base,tlb_load,tlb_walk,cache_l1,cache_llc,system
 
 # 2. rate_multi
 uv run perf-data prepare ... --bench 505.mcf_r --size test --tune base --copies 8
-uv run perf-data collect ... --profile rate_multi_p --bench 505.mcf_r --repeat 1 --group base,tlb,cache,system
+uv run perf-data collect ... --profile rate_multi_p --bench 505.mcf_r --repeat 1 --group base,tlb_load,tlb_walk,cache_l1,cache_llc,system
 
 # 3. speed_single
 uv run perf-data prepare ... --bench 605.mcf_s --size test --tune base --threads 1
-uv run perf-data collect ... --profile speed_single_p --bench 605.mcf_s --repeat 3 --group base,tlb,cache,system
+uv run perf-data collect ... --profile speed_single_p --bench 605.mcf_s --repeat 3 --group base,tlb_load,tlb_walk,cache_l1,cache_llc,system
 
 # 4. speed_multi
 uv run perf-data prepare ... --bench 605.mcf_s --size test --tune base --threads 8
-uv run perf-data collect ... --profile speed_multi_p --bench 605.mcf_s --repeat 1 --group base,tlb,cache,system
+uv run perf-data collect ... --profile speed_multi_p --bench 605.mcf_s --repeat 1 --group base,tlb_load,tlb_walk,cache_l1,cache_llc,system
 
 # 重建与查询
 uv run perf-data index

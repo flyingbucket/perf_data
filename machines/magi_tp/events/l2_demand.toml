@@ -1,0 +1,8 @@
+schema_version = 1
+name = "l2_demand"
+pmu = "cpu_core"
+events = [
+  "cpu_core/l2_rqsts.all_demand_data_rd/",
+  "cpu_core/l2_rqsts.demand_data_rd_hit/",
+  "cpu_core/l2_rqsts.demand_data_rd_miss/",
+]

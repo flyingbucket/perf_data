@@ -9,7 +9,7 @@
 #   scripts/collect_all_magi_tp.sh --detect        # refresh machine.toml first
 #
 # Environment overrides:
-#   MACHINE=... CONFIG=... SIZE=... TUNE=... GROUPS=base,tlb,cache
+#   MACHINE=... CONFIG=... SIZE=... TUNE=... GROUPS=base,tlb_load,tlb_walk,cache_l1,cache_llc
 #   RATE_SINGLE_REPEATS=3 RATE_MULTI_REPEATS=1
 #   SPEED_SINGLE_REPEATS=3 SPEED_MULTI_REPEATS=1
 #   RATE_MULTI_COPIES=8 SPEED_MULTI_THREADS=8
@@ -27,7 +27,7 @@ MACHINE="${MACHINE:-magi_tp}"
 CONFIG="${CONFIG:-gcc16_native_base}"
 SIZE="${SIZE:-test}"
 TUNE="${TUNE:-base}"
-EVENT_GROUPS="${EVENT_GROUPS:-base,tlb,cache,system}"
+EVENT_GROUPS="${EVENT_GROUPS:-base,tlb_load,tlb_walk,cache_l1,cache_llc,system}"
 
 RATE_SINGLE_BENCH="${RATE_SINGLE_BENCH:-505.mcf_r}"
 RATE_MULTI_BENCH="${RATE_MULTI_BENCH:-505.mcf_r}"

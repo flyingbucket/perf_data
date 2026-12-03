@@ -1,12 +1,8 @@
 schema_version = 1
-name = "cache"
+name = "cache_l1"
 pmu = "cpu_core"
 events = [
   "cpu_core/l1-dcache-loads/",
   "cpu_core/l1-dcache-load-misses/",
   "cpu_core/l1-icache-load-misses/",
-  "cpu_core/llc-loads/",
-  "cpu_core/llc-load-misses/",
-  "cpu_core/cache-references/",
-  "cpu_core/cache-misses/",
 ]

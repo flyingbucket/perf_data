@@ -114,18 +114,37 @@ def test_load_bundle_resolves_groups() -> None:
     bundle = load_bundle("magi_tp", "rate_single_p", "gcc16_native_base", REPO_ROOT)
     assert set(bundle.events) == {
         "base",
-        "tlb",
-        "cache",
-        "branch",
-        "stall",
-        "l2",
-        "memory",
-        "frontend",
-        "fp",
+        "tlb_load",
+        "tlb_walk",
+        "cache_l1",
+        "cache_llc",
+        "branch_inst",
+        "branch_miss",
+        "stall_cycles",
+        "stall_resource",
+        "l2_demand",
+        "l2_miss",
+        "memory_inst",
+        "memory_level",
+        "frontend_stalls",
+        "frontend_uops",
+        "fp_scalar",
+        "fp_128b",
+        "fp_256b",
         "system",
     }
     assert bundle.profile.run.affinity == [0]
     assert bundle.profile.workload.class_name == "rate_single"
+
+
+def test_magi_tp_cpu_core_groups_fit_counters() -> None:
+    fixed = {f"cpu_core/{name}/" for name in ("cycles", "instructions", "ref-cycles")}
+    for path in sorted((REPO_ROOT / "machines/magi_tp/events").glob("*.toml")):
+        data = tomllib.loads(path.read_text())
+        if data.get("pmu") != "cpu_core":
+            continue
+        gp_events = [event for event in data["events"] if event not in fixed]
+        assert len(gp_events) <= 4, f"{path.name} has {len(gp_events)} GP events"
 
 
 def test_amd_bundle_uses_generic_events() -> None:

@@ -1,11 +1,8 @@
 schema_version = 1
-name = "l2"
+name = "l2_miss"
 pmu = "cpu_core"
 events = [
   "cpu_core/l2_rqsts.references/",
-  "cpu_core/l2_rqsts.all_demand_data_rd/",
-  "cpu_core/l2_rqsts.demand_data_rd_hit/",
-  "cpu_core/l2_rqsts.demand_data_rd_miss/",
   "cpu_core/l2_rqsts.all_rfo/",
   "cpu_core/l2_rqsts.miss/",
 ]

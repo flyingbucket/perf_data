@@ -177,7 +177,7 @@ machines/<machine>/
 - 四类 workload：`rate_single`、`rate_multi`、`speed_single`、`speed_multi`。
 - Intel 混合架构 P/E 核配置：`magi_tp`。
 - AMD 单 PMU 配置：`magi_desktop`。
-- 事件组：`base`、`tlb`、`cache`、`system`，以及 E 核事件组和 AMD Zen4 扩展组。
+- 事件组：`base`、`tlb_load`/`tlb_walk`、`cache_l1`/`cache_llc`、`system`，以及 E 核事件组和 AMD Zen4 扩展组。
 
 待实现：
 
@@ -299,7 +299,7 @@ uv run perf-data collect \
   --config gcc16_native_base \
   --bench 505.mcf_r \
   --repeat 3 \
-  --group base,tlb,cache,system
+  --group base,tlb_load,tlb_walk,cache_l1,cache_llc,system
 ```
 
 后处理：
@@ -400,8 +400,10 @@ scripts/collect_all_magi_desktop.sh
 
 ```text
 base      cycles, instructions, branches, branch-misses
-tlb       dTLB/iTLB loads 和 misses
-cache     L1d/L1i loads、misses、cache references/misses
+tlb_load  dTLB loads/misses、iTLB load misses、dTLB STLB hit
+tlb_walk  dTLB/iTLB page walk 完成次数
+cache_l1  L1d loads、L1d/L1i misses
+cache_llc LLC loads/misses、cache references/misses
 system    task-clock、context switches、migrations、page faults
 ```
 

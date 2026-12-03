@@ -1,12 +1,8 @@
 schema_version = 1
-name = "tlb"
+name = "tlb_walk"
 pmu = "cpu_core"
 events = [
-  "cpu_core/dtlb-loads/",
-  "cpu_core/dtlb-load-misses/",
-  "cpu_core/itlb-load-misses/",
   "cpu_core/dtlb_load_misses.walk_completed/",
   "cpu_core/dtlb_store_misses.walk_completed/",
   "cpu_core/itlb_misses.walk_completed/",
-  "cpu_core/dtlb_load_misses.stlb_hit/",
 ]
