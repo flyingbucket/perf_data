@@ -229,6 +229,34 @@ if [[ "$speed_kind" != "speed" ]]; then
     exit 2
 fi
 
+validate_profile_groups() {
+    MACHINE="$MACHINE" RATE_PROFILE="$RATE_PROFILE" SPEED_PROFILE="$SPEED_PROFILE" \
+        uv run python - <<'PY'
+import os
+import sys
+import tomllib
+from pathlib import Path
+
+root = Path("machines") / os.environ["MACHINE"]
+bad = False
+for name in (os.environ["RATE_PROFILE"], os.environ["SPEED_PROFILE"]):
+    path = root / "profiles" / f"{name}.toml"
+    doc = tomllib.loads(path.read_text())
+    for group in doc["perf"]["groups"]:
+        if not (root / "events" / f"{group}.toml").is_file():
+            print(
+                f"error: profile {name} references missing event group {group}",
+                file=sys.stderr,
+            )
+            bad = True
+sys.exit(1 if bad else 0)
+PY
+}
+
+if ! validate_profile_groups; then
+    exit 2
+fi
+
 SPEC_ROOT="${SPEC_ROOT:-$(sed -n 's/^spec_root = "\(.*\)"/\1/p' \
     "machines/$MACHINE/machine.toml" | head -1)}"
 SPEC_ROOT="${SPEC_ROOT:-benchmark/cpu2017}"
