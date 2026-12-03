@@ -1,5 +1,9 @@
 benchmark/
 data/
+*.zip
+*.tar
+*.tar.gz
+*.tar.xz
 .venv/
 __pycache__/
 *.py[cod]
