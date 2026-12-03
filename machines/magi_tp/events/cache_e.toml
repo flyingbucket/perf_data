@@ -2,8 +2,8 @@ schema_version = 1
 name = "cache_e"
 pmu = "cpu_atom"
 events = [
-  "cpu_atom/L1-dcache-loads/",
-  "cpu_atom/L1-dcache-load-misses/",
-  "cpu_atom/LLC-loads/",
-  "cpu_atom/LLC-load-misses/",
+  "cpu_atom/l1-dcache-loads/",
+  "cpu_atom/mem_load_uops_retired.l1_miss/",
+  "cpu_atom/llc-loads/",
+  "cpu_atom/llc-load-misses/",
 ]

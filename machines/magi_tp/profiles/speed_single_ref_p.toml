@@ -1,0 +1,34 @@
+schema_version = 2
+name = "speed_single_ref_p"
+
+[workload]
+kind = "speed"
+parallel = "single"
+copies = 1
+threads = 1
+
+[run]
+size = "ref"
+tune = "base"
+affinity = [0]
+repeats = 3
+timeout_s = 1200
+
+[perf]
+groups = [
+  "base",
+  "tlb",
+  "cache",
+  "branch",
+  "stall",
+  "l2",
+  "memory",
+  "frontend",
+  "fp",
+  "system",
+]
+interval_ms = 100
+
+[validation]
+valid_pct = 99.0
+warn_pct = 90.0

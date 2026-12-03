@@ -6,4 +6,7 @@ events = [
   "context-switches",
   "cpu-migrations",
   "page-faults",
+  "minor-faults",
+  "major-faults",
+  "alignment-faults",
 ]

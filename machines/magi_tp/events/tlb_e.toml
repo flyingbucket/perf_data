@@ -2,6 +2,6 @@ schema_version = 1
 name = "tlb_e"
 pmu = "cpu_atom"
 events = [
-  "cpu_atom/dTLB-load-misses/",
-  "cpu_atom/iTLB-load-misses/",
+  "cpu_atom/dtlb-load-misses/",
+  "cpu_atom/itlb-load-misses/",
 ]

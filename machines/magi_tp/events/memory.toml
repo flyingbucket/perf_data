@@ -1,0 +1,13 @@
+schema_version = 1
+name = "memory"
+pmu = "cpu_core"
+events = [
+  "cpu_core/mem_inst_retired.all_loads/",
+  "cpu_core/mem_inst_retired.all_stores/",
+  "cpu_core/mem_inst_retired.split_loads/",
+  "cpu_core/mem_inst_retired.split_stores/",
+  "cpu_core/mem_load_retired.l1_hit/",
+  "cpu_core/mem_load_retired.l1_miss/",
+  "cpu_core/mem_load_retired.l3_hit/",
+  "cpu_core/mem_load_retired.l3_miss/",
+]

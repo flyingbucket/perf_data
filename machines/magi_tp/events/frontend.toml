@@ -1,0 +1,11 @@
+schema_version = 1
+name = "frontend"
+pmu = "cpu_core"
+events = [
+  "cpu_core/icache_tag.stalls/",
+  "cpu_core/icache_data.stalls/",
+  "cpu_core/idq.mite_uops/",
+  "cpu_core/idq.dsb_uops/",
+  "cpu_core/idq_uops_not_delivered.core/",
+  "cpu_core/uops_issued.any/",
+]

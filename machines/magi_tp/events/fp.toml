@@ -1,0 +1,14 @@
+schema_version = 1
+name = "fp"
+pmu = "cpu_core"
+events = [
+  "cpu_core/fp_arith_inst_retired.scalar/",
+  "cpu_core/fp_arith_inst_retired.vector/",
+  "cpu_core/fp_arith_inst_retired.scalar_single/",
+  "cpu_core/fp_arith_inst_retired.scalar_double/",
+  "cpu_core/fp_arith_inst_retired.128b_packed_single/",
+  "cpu_core/fp_arith_inst_retired.128b_packed_double/",
+  "cpu_core/fp_arith_inst_retired.256b_packed_single/",
+  "cpu_core/fp_arith_inst_retired.256b_packed_double/",
+  "cpu_core/fp_arith_inst_retired.4_flops/",
+]

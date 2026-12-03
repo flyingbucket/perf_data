@@ -6,4 +6,5 @@ events = [
   "cpu_core/instructions/",
   "cpu_core/branches/",
   "cpu_core/branch-misses/",
+  "cpu_core/ref-cycles/",
 ]

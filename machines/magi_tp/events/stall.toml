@@ -1,0 +1,11 @@
+schema_version = 1
+name = "stall"
+pmu = "cpu_core"
+events = [
+  "cpu_core/cycle_activity.stalls_total/",
+  "cpu_core/cycle_activity.stalls_l1d_miss/",
+  "cpu_core/cycle_activity.stalls_l2_miss/",
+  "cpu_core/cycle_activity.stalls_l3_miss/",
+  "cpu_core/resource_stalls.scoreboard/",
+  "cpu_core/resource_stalls.sb/",
+]
