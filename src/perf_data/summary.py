@@ -20,7 +20,6 @@ GROUP_COLUMNS = [
     "workload_class",
     "copies",
     "threads",
-    "affinity",
     "profile",
     "event_group",
     "batch_id",
@@ -30,6 +29,9 @@ _GROUP_TYPES: dict[str, pl.DataType] = {
     name: (pl.Int64 if name in ("copies", "threads") else pl.String)
     for name in GROUP_COLUMNS
 }
+# affinity is an aggregated descriptor (union of the run cores), not a group
+# key: parallel repeats of one batch land on different pool slots.
+_GROUP_TYPES["affinity"] = pl.String
 
 SUMMARY_SCHEMA: dict[str, pl.DataType] = {
     **_GROUP_TYPES,
@@ -62,6 +64,16 @@ def build_summary(root: Path | None = None) -> tuple[Path, int]:
     if frame.height:
         valid = pl.col("status") == "valid"
         summary = frame.group_by(GROUP_COLUMNS, maintain_order=True).agg(
+            pl.col("affinity")
+            .str.split(",")
+            .explode()
+            .filter(pl.col("affinity") != "")
+            .cast(pl.Int64)
+            .unique()
+            .sort()
+            .cast(pl.String)
+            .str.join(",")
+            .alias("affinity"),
             pl.len().cast(pl.Int64).alias("runs"),
             valid.sum().cast(pl.Int64).alias("valid_runs"),
             (pl.col("status") == "invalid").sum().cast(pl.Int64).alias("invalid_runs"),

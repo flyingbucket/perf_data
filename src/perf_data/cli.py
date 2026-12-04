@@ -229,7 +229,7 @@ def _collect(args: argparse.Namespace) -> int:
         keep_going=args.keep_going,
         skip_correctness=args.skip_correctness,
         with_system=args.with_system,
-        affinity=parse_affinity(args.affinity) if args.affinity else None,
+        affinity=parse_affinity(args.affinity) if args.affinity is not None else None,
         root=root,
     )
     summaries = collect(options)

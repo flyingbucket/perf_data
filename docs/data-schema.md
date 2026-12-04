@@ -664,7 +664,7 @@ batch_id
 | `workload_class` | string | 四类之一 |
 | `copies` | integer | SPECrate 进程数 |
 | `threads` | integer | SPECspeed 线程数 |
-| `affinity` | string | CPU 列表，逗号连接 |
+| `affinity` | string | 该组 run 实际使用 CPU 的并集，逗号连接；并行批次为核心池 |
 | `profile` | string | profile |
 | `event_group` | string | 事件组 |
 | `batch_id` | string | 批次 |
@@ -725,8 +725,9 @@ runs = valid_runs + invalid_runs + warn_runs
 `warn` 和 `invalid` run 只计入 `runs`、`valid_runs`、`invalid_runs`，不参与
 统计。某组没有 valid run 时，统计列为空。
 
-分组键包含 `tune`、`workload_*`、`copies`、`threads`、`affinity`，不同负载
-形态不会混合。
+分组键包含 `tune`、`workload_*`、`copies`、`threads`、`batch_id`，不同负载
+形态不会混合。`affinity` 不是分组键：并行批次的重复 run 落在核心池的不同
+槽位，仍聚合为一组；该组的 `affinity` 列是各 run 实际 CPU 的并集。
 
 ## 10. 重建关系
 

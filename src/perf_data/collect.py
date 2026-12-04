@@ -287,12 +287,21 @@ def _collect_parallel(
                 errors.append(exc)
             stop.set()
             return None
+        except BaseException:
+            stop.set()
+            raise
         finally:
             free.put(cpus)
 
-    with ThreadPoolExecutor(max_workers=len(slots)) as executor:
+    executor = ThreadPoolExecutor(max_workers=len(slots))
+    try:
         futures = [executor.submit(run_one, repeat, group) for repeat, group in runs]
         summaries = [future.result() for future in futures]
+    except BaseException:
+        stop.set()
+        executor.shutdown(wait=True, cancel_futures=True)
+        raise
+    executor.shutdown(wait=True)
     if errors:
         raise errors[0]
     return [summary for summary in summaries if summary is not None]
@@ -716,7 +725,10 @@ def _parse_cpu_list(text: str) -> list[int]:
             continue
         if "-" in part:
             start, end = part.split("-", 1)
-            cpus.extend(range(int(start), int(end) + 1))
+            lo, hi = int(start), int(end)
+            if lo > hi:
+                raise ValueError(f"reversed CPU range: {part!r}")
+            cpus.extend(range(lo, hi + 1))
         else:
             cpus.append(int(part))
     return cpus

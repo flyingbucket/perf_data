@@ -449,6 +449,9 @@ uv run perf-data collect \
 
 `--with-system` 与并行同时使用时会打印警告：系统级指标会被并发 run 污染。
 
+并行批次的重复 run 落在不同核心上，`summary` 仍按批次聚合为一组；
+`summary.affinity` 列是该组 run 实际使用 CPU 的并集（见 data-schema.md）。
+
 ### 输出目录
 
 ```text

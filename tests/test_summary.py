@@ -10,7 +10,7 @@ from perf_data.stat import StatRow, write_stat_csv
 from perf_data.summary import build_summary
 
 
-def _meta(run_id: str, repeat: int) -> dict:
+def _meta(run_id: str, repeat: int, affinity: list[int] | None = None) -> dict:
     return {
         "run_id": run_id,
         "experiment_key": f"magi_tp/gcc/505.mcf_r/test/single_p/batch-1/r{repeat:02d}",
@@ -33,7 +33,7 @@ def _meta(run_id: str, repeat: int) -> dict:
             "threads": 1,
         },
         "run": {
-            "affinity": [0],
+            "affinity": affinity if affinity is not None else [0],
             "profile": "single_p",
             "repeat": repeat,
             "batch_id": "batch-1",
@@ -43,12 +43,12 @@ def _meta(run_id: str, repeat: int) -> dict:
     }
 
 
-def _run(tmp_path: Path, repeat: int) -> Path:
+def _run(tmp_path: Path, repeat: int, affinity: list[int] | None = None) -> Path:
     run_dir = tmp_path / f"data/raw/magi_tp/gcc/505.mcf_r/test/run-{repeat}"
     run_dir.mkdir(parents=True)
     run_id = f"run-{repeat}"
     (run_dir / "meta.json").write_text(
-        json.dumps(_meta(run_id, repeat)), encoding="utf-8"
+        json.dumps(_meta(run_id, repeat, affinity)), encoding="utf-8"
     )
     rows = [
         StatRow(
@@ -88,3 +88,18 @@ def test_summary_aggregates_repeats(tmp_path: Path) -> None:
     assert frame["std_ipc"][0] is not None
     assert abs(frame["var_ipc"][0] - 0.005) < 1e-12
     assert frame["batch_id"][0] == "batch-1"
+
+
+def test_summary_aggregates_parallel_repeats_across_cores(tmp_path: Path) -> None:
+    for repeat, cpu in ((1, 0), (2, 2), (3, 4)):
+        _run(tmp_path, repeat, affinity=[cpu])
+    build_index(tmp_path)
+    output, groups = build_summary(tmp_path)
+
+    assert groups == 1
+    frame = pl.read_parquet(output)
+    assert frame["runs"][0] == 3
+    assert frame["valid_runs"][0] == 3
+    assert frame["std_ipc"][0] is not None
+    assert abs(frame["var_ipc"][0] - 0.01) < 1e-12
+    assert frame["affinity"][0] == "0,2,4"

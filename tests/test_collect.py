@@ -201,7 +201,7 @@ def test_parse_affinity_list_and_ranges() -> None:
     assert collect_module.parse_affinity("0,2,4-6") == [0, 2, 4, 5, 6]
 
 
-@pytest.mark.parametrize("text", ["", "0,0", "abc", "1-"])
+@pytest.mark.parametrize("text", ["", "0,0", "abc", "1-", "0,6-4"])
 def test_parse_affinity_rejects_empty_duplicates_garbage(text: str) -> None:
     with pytest.raises(ValueError):
         collect_module.parse_affinity(text)
@@ -536,3 +536,78 @@ def test_dry_run_plan_shows_pool(tmp_path: Path, monkeypatch) -> None:
     )
     collect_module.collect(_run_options(tmp_path, [2, 3], dry_run=True))
     assert any("slots=2" in line for line in lines)
+
+
+def test_cli_affinity_empty_string_rejected(monkeypatch) -> None:
+    from perf_data import cli
+
+    called: list[CollectOptions] = []
+    monkeypatch.setattr(
+        cli, "collect", lambda options: called.append(options) or []
+    )
+    argv = [
+        "collect",
+        "--machine",
+        "fake",
+        "--profile",
+        "profile",
+        "--config",
+        "config",
+        "--bench",
+        "bench",
+        "--affinity",
+        "",
+    ]
+    assert cli.main(argv) == 2
+    assert called == []
+
+
+@pytest.mark.parametrize("exc_type", [OSError, KeyboardInterrupt])
+def test_unexpected_error_stops_dispatch(tmp_path: Path, monkeypatch, exc_type) -> None:
+    errored = threading.Event()
+    finished = threading.Event()
+    calls: list[str] = []
+    lock = threading.Lock()
+
+    def fake_one(options, bundle, group, commands, batch_id, repeat, correctness):
+        with lock:
+            calls.append(group.name)
+        if group.name == "g0":
+            assert errored.wait(timeout=5)
+            time.sleep(0.05)
+            finished.set()
+            return _summary(repeat, group.name)
+        if group.name == "g1":
+            errored.set()
+            raise exc_type("boom")
+        return _summary(repeat, group.name)
+
+    groups = tuple(f"g{i}" for i in range(6))
+    _patch_collect_run(monkeypatch, tmp_path, fake_one, groups)
+    with pytest.raises(exc_type):
+        collect_module.collect(_run_options(tmp_path, [0, 2]))
+    assert finished.is_set()
+    assert sorted(calls) == ["g0", "g1"]
+
+
+def test_invalid_stops_dispatch_with_two_slots(tmp_path: Path, monkeypatch) -> None:
+    started: list[str] = []
+    lock = threading.Lock()
+    g1_started = threading.Event()
+
+    def fake_one(options, bundle, group, commands, batch_id, repeat, correctness):
+        with lock:
+            started.append(group.name)
+        if group.name == "g0":
+            assert g1_started.wait(timeout=5)
+            return _summary(repeat, group.name, "invalid")
+        if group.name == "g1":
+            g1_started.set()
+            time.sleep(0.05)
+        return _summary(repeat, group.name)
+
+    groups = tuple(f"g{i}" for i in range(6))
+    _patch_collect_run(monkeypatch, tmp_path, fake_one, groups)
+    summaries = collect_module.collect(_run_options(tmp_path, [0, 2]))
+    assert sorted(started) == ["g0", "g1"]
+    assert [s.status for s in summaries] == ["invalid", "valid"]
