@@ -58,7 +58,7 @@ perf-data build      → runcpu --action=build → exe
 perf-data prepare    → runcpu --action=runsetup → specinvoke -n
         │
         ▼
-perf-data collect    → 绑核 + perf stat + 系统采样
+perf-data collect    → 绑核 + perf stat（--with-system 可选系统采样）
         │
         ▼
 perf-data validate   → 退出码、SPEC 输出、采样质量、亲和性
@@ -315,9 +315,10 @@ uv run perf-data list --status valid
 - `build` 每个 benchmark 只需执行一次。
 - `prepare` 必须紧挨着对应的 `collect`。SPEC run 目录名不包含 copies/threads，
   切换并发数会改写同一个 `.0000` 入口。
-- `collect` 的 `size`、`tune`、`copies`、`threads`、`affinity`、`repeats`
-  来自 profile，不从命令行传。
+- `collect` 的 `size`、`tune`、`copies`、`threads` 来自 profile，不从命令行传；
+  `affinity` 可用 `--affinity` 核心池覆盖（并行调度），`repeats` 可用 `--repeat` 覆盖。
 - 一个 run 只采一个事件组。不同事件组来自不同 benchmark 执行。
+- `system.csv` 默认不采集，`collect --with-system` 开启。
 
 ### 5. 四类批量采集
 

@@ -344,12 +344,14 @@ uv run perf-data collect \
 |---|---|
 | `--repeat <n>` | 覆盖 profile 的重复次数 |
 | `--group <name>` | 只采集指定事件组，可重复或逗号分隔；名称必须在 profile 中定义 |
+| `--affinity <list>` | 本次采集可用的 CPU 核心池，覆盖 profile 的 affinity，如 `0,2,4-6`；见下文并行采集 |
+| `--with-system` | 采集系统背景状态到 `system.csv`（默认不采集） |
 | `--dry-run` | 只打印计划，不执行 |
 | `--keep-going` | 某个 run invalid 后继续 |
 | `--skip-correctness` | 跳过无 perf 的正确性预跑 |
 
 注意：`collect` 没有 `--size`、`--tune`、`--copies`、`--threads`。这些值来自
-profile：
+profile（`--affinity` 可覆盖 `profile.run.affinity`）：
 
 ```text
 profile.workload.kind
@@ -374,16 +376,17 @@ profile.run.timeout_s
 
 ```text
 1. 加载 machine、profile、events、SPEC 配置
-2. 校验 affinity CPU 是否在 machine 中
-3. 校验事件组 PMU 是否匹配 CPU 组
-4. 查找 prepare 生成的 run 目录
-5. 执行 specinvoke -n -n，解析实际命令
-6. 如未跳过，先跑一次无 perf 的正确性检查
-7. 生成 batch_id
-8. 按 repeat 和 event group 逐个执行
-9. 写 raw 文件
-10. 校验并写 meta.json
-11. 打印每个 run 的状态
+2. 如传入 --affinity，用核心池覆盖 profile affinity 并校验
+3. 校验 affinity CPU 是否在 machine 中
+4. 校验事件组 PMU 是否匹配 CPU 组
+5. 查找 prepare 生成的 run 目录
+6. 执行 specinvoke -n -n，解析实际命令
+7. 如未跳过，先跑一次无 perf 的正确性检查
+8. 生成 batch_id
+9. 按 repeat 和 event group 逐个执行（传入 --affinity 时并行调度）
+10. 写 raw 文件
+11. 校验并写 meta.json
+12. 打印每个 run 的状态
 ```
 
 单副本执行命令：
@@ -414,6 +417,37 @@ OMP_NUM_THREADS=<threads>
 OMP_THREAD_LIMIT=<threads>
 ```
 
+### 并行采集
+
+传入 `--affinity` 时，列表是本次 collect 全部 run 可用的核心池：
+
+- 每个 run 占用 `units` 个核（rate 取 copies，speed 取 threads）；
+  single 负载每 run 占 1 核。
+- 核心池按 `units` 切分为槽位，并行度 = 池大小 // units。
+- 同一 benchmark 的 repeat × event 组 run 并行调度；每个 run 固定绑定
+  分到的核心直到跑完，后续 run 等待空闲槽位，不轮转。
+- 每个 run 的 `meta.run.affinity` 记录实际分到的核心。
+- 池大小等于 units 时等价于严格覆盖 affinity，串行执行。
+- 不传 `--affinity` 时使用 profile affinity，行为与串行采集一致。
+
+校验：
+
+- CPU 必须在 machine.toml 中，事件组 PMU 必须匹配（同串行）。
+- 池大小不得小于 workload 的并发单元数。
+- 并行时（池大小 > units）池内不得出现同一物理核心的 SMT 兄弟核，
+  依据 `/sys/devices/system/cpu/cpuN/topology/thread_siblings_list`；
+  sysfs 不可读时跳过该项。
+
+```bash
+uv run perf-data collect \
+  --machine magi_desktop \
+  --profile rate_single_ref_generic \
+  --config gcc16_native_base \
+  --bench 505.mcf_r \
+  --affinity 0,1,2,3
+```
+
+`--with-system` 与并行同时使用时会打印警告：系统级指标会被并发 run 污染。
 
 ### 输出目录
 
@@ -507,12 +541,15 @@ uv run perf-data collect \
 
 - run 目录已存在时拒绝覆盖。
 - 正确性预跑失败时，整个 collect 中止。
-- 默认遇到第一个 invalid run 后停止后续 run。
+- 默认遇到第一个 invalid run 后停止后续 run；并行时停止派发新 run，
+  等在途 run 结束。
 - `--keep-going` 只影响 invalid，不影响启动错误。
 - `rate_multi` 要求 specinvoke 产生 `copies` 条命令；数量不符时拒绝启动。
 - `speed_multi` 只有一个命令，通过 `OMP_NUM_THREADS` 控制线程数。
 - 事件组 PMU 与 affinity 中任一 CPU 不匹配时拒绝启动。
 - 混合 P/E 核的 affinity 不能使用单一硬件 PMU 事件组。
+- `--affinity` 核心池小于并发单元数、含重复 CPU 或并行时含 SMT 兄弟核，
+  拒绝启动。
 
 ### 退出码
 

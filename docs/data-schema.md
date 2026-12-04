@@ -39,7 +39,7 @@ data/raw/<machine>/<spec_config>/<benchmark>/<size>/<run_id>/
 ├── meta.json
 ├── stat.perf.csv
 ├── stat.csv
-├── system.csv
+├── system.csv                 # optional: only with collect --with-system
 ├── bench.stdout
 ├── bench.stderr
 ├── specdiff.txt
@@ -236,11 +236,12 @@ parallel   single | multi
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `affinity` | array[integer] | 允许运行的逻辑 CPU |
+| `affinity` | array[integer] | 本 run 实际绑定的逻辑 CPU；`collect --affinity` 传入核心池时为分到的槽位 |
 | `timeout_s` | integer | 单次运行超时，单位秒 |
 | `repeat` | integer | 第几次重复，从 `1` 开始 |
 | `profile` | string | profile 名称 |
 | `batch_id` | string | 本次 collect 的批次 ID |
+| `system_sample` | boolean | 是否采集了 `system.csv`；旧 run 无此字段，按已采样处理 |
 
 旧 schema `1` 的 run 还包含 `copies`、`threads`。新代码读取旧 run 时，
 从 benchmark 后缀和这两个字段推导 workload。
@@ -343,7 +344,7 @@ warn 级 flag：
 | `multiplexing` | `warn_pct <= enabled_pct < valid_pct` |
 | `event_not_counted` | 某事件的区间全是空值 |
 | `not_counted:<event>` | 某个具体事件没被计数 |
-| `no_system_samples` | `system.csv` 缺失或没有数据行 |
+| `no_system_samples` | 开启采样（`run.system_sample` 为真或缺失）时 `system.csv` 缺失或没有数据行 |
 | `governor_mismatch` | profile 要求 governor 与实际不一致 |
 | `cpu_migrations` | 运行期间发生 CPU 迁移 |
 
@@ -418,6 +419,7 @@ schema_version, run_id, cpu, pid, tid
 ## 6. `system.csv`
 
 背景负载长表。一行对应一个采样点、一个指标。当前 schema 为 `2`。
+可选产物：只有 `collect --with-system` 时生成，默认不采集。
 
 注意：`system.csv` 由 `SystemSampler` 读取 `/proc`、sysfs、hwmon 生成，
 不是 `events/system.toml` 的输出。`events/system.toml` 是 perf 软件事件组
@@ -460,7 +462,7 @@ schema_version, run_id, cpu, pid, tid
 
 说明：
 
-- `freq.cpuN_mhz` 只为 profile 的 `affinity` CPU 采集。
+- `freq.cpuN_mhz` 只为该 run 的 `affinity` CPU 采集。
 - `thermal` 的 `<zone>` 来自 `/sys/class/thermal/thermal_zone*/type`。
 - `rapl` 的 `<domain>` 来自 powercap 的 `name`，空格替换为 `_`。
 - 不可用的指标当前通常不写行，而不是写 0。
