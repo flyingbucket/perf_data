@@ -17,6 +17,16 @@
 #   scripts/collect_unique_spec.sh --only 505.mcf_r,628.pop2_s
 #   scripts/collect_unique_spec.sh --build-only --keep-going
 #   scripts/collect_unique_spec.sh --force
+#   scripts/collect_unique_spec.sh --machine magi_tp --size ref --jobs 4
+#   scripts/collect_unique_spec.sh --cpus 0,2,4,6
+#
+# Parallel collection:
+#   --jobs N / JOBS=N       run N event-group runs concurrently inside each
+#                           perf-data collect; cores are derived from the
+#                           profile's core group, one per physical core
+#   --cpus LIST / CPUS=...  explicit CPU pool passed to perf-data --affinity
+#   Without either, collection stays serial and uses the profile affinity.
+#   Each run keeps its core until it finishes; queued runs wait.
 #
 # Profile selection:
 #   RATE_PROFILE / SPEED_PROFILE environment variables, or
@@ -39,6 +49,7 @@
 #   REPEATS=                   # empty means use the profile repeats
 #   EVENT_GROUPS=...           # empty means all groups from the profile
 #   RATE_PROFILE=... SPEED_PROFILE=...
+#   JOBS=... CPUS=...          # parallel collection, see above
 
 set -euo pipefail
 
@@ -67,6 +78,8 @@ REPEATS="${REPEATS-1}"
 EVENT_GROUPS="${EVENT_GROUPS-}"
 RATE_PROFILE="${RATE_PROFILE:-}"
 SPEED_PROFILE="${SPEED_PROFILE:-}"
+JOBS="${JOBS:-}"
+CPUS="${CPUS:-}"
 
 DRY_RUN=0
 SKIP_BUILD=0
@@ -140,6 +153,10 @@ while [[ $# -gt 0 ]]; do
         --group=*|--groups=*) EVENT_GROUPS="${1#*=}" ;;
         --only) ONLY="${2:-}"; shift ;;
         --only=*) ONLY="${1#*=}" ;;
+        --jobs) JOBS="${2:-}"; shift ;;
+        --jobs=*) JOBS="${1#*=}" ;;
+        --cpus) CPUS="${2:-}"; shift ;;
+        --cpus=*) CPUS="${1#*=}" ;;
         -h|--help) usage; exit 0 ;;
         *) echo "error: unknown option: $1" >&2; usage >&2; exit 2 ;;
     esac
@@ -255,6 +272,103 @@ PY
 
 if ! validate_profile_groups; then
     exit 2
+fi
+
+if [[ -n "$JOBS" && ! "$JOBS" =~ ^[1-9][0-9]*$ ]]; then
+    echo "error: --jobs must be a positive integer, got: $JOBS" >&2
+    exit 2
+fi
+
+RATE_POOL=""
+SPEED_POOL=""
+if [[ -n "$CPUS" || -n "$JOBS" ]]; then
+    if ! pools="$(MACHINE="$MACHINE" RATE_PROFILE="$RATE_PROFILE" \
+        SPEED_PROFILE="$SPEED_PROFILE" JOBS="$JOBS" CPUS="$CPUS" \
+        uv run python - <<'PY'
+import os
+import sys
+import tomllib
+from pathlib import Path
+
+machine = os.environ["MACHINE"]
+jobs_env = os.environ.get("JOBS", "")
+jobs = int(jobs_env) if jobs_env else 0
+cpus_env = os.environ.get("CPUS", "")
+root = Path("machines") / machine
+
+
+def parse_cpus(text):
+    cpus = []
+    for part in text.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if "-" in part:
+            start, end = part.split("-", 1)
+            cpus.extend(range(int(start), int(end) + 1))
+        else:
+            cpus.append(int(part))
+    return cpus
+
+
+if cpus_env:
+    pool = parse_cpus(cpus_env)
+    if jobs:
+        pool = pool[:jobs]
+    line = ",".join(str(cpu) for cpu in pool)
+    print(line)
+    print(line)
+    sys.exit(0)
+
+doc = tomllib.loads((root / "machine.toml").read_text())
+core_groups = doc["core_groups"]
+
+
+def derive(profile_name):
+    profile = tomllib.loads(
+        (root / "profiles" / f"{profile_name}.toml").read_text()
+    )
+    affinity = set(profile["run"]["affinity"])
+    names = {g["name"] for g in core_groups if set(g["cpus"]) & affinity}
+    candidates = sorted(
+        {cpu for g in core_groups if g["name"] in names for cpu in g["cpus"]}
+    )
+    chosen = []
+    seen_cores = set()
+    for cpu in candidates:
+        path = Path(
+            f"/sys/devices/system/cpu/cpu{cpu}/topology/thread_siblings_list"
+        )
+        try:
+            siblings = tuple(sorted(parse_cpus(path.read_text())))
+        except OSError:
+            siblings = (cpu,)
+        if siblings in seen_cores:
+            continue
+        seen_cores.add(siblings)
+        chosen.append(cpu)
+    if jobs and len(chosen) < jobs:
+        print(
+            f"error: --jobs {jobs} but only {len(chosen)} eligible physical "
+            f"cores for {profile_name}: {chosen}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    if jobs:
+        chosen = chosen[:jobs]
+    return chosen
+
+
+rate = derive(os.environ["RATE_PROFILE"])
+speed = derive(os.environ["SPEED_PROFILE"])
+print(",".join(str(cpu) for cpu in rate))
+print(",".join(str(cpu) for cpu in speed))
+PY
+    )"; then
+        exit 2
+    fi
+    RATE_POOL="$(printf '%s\n' "$pools" | sed -n 1p)"
+    SPEED_POOL="$(printf '%s\n' "$pools" | sed -n 2p)"
 fi
 
 SPEC_ROOT="${SPEC_ROOT:-$(sed -n 's/^spec_root = "\(.*\)"/\1/p' \
@@ -428,6 +542,10 @@ perf-data unique SPEC collection
   log        $LOG
 EOF
 
+if [[ -n "$RATE_POOL" || -n "$SPEED_POOL" ]]; then
+    printf '  pool       rate=%s speed=%s\n' "$RATE_POOL" "$SPEED_POOL"
+fi
+
 if [[ ${#SKIPPED[@]} -gt 0 ]]; then
     printf '\nexisting %s data, skipping (use --force to redo):\n' "$SIZE"
     printf '  %s\n' "${SKIPPED[@]}" | sort
@@ -513,6 +631,9 @@ for bench in "${ACTIVE[@]}"; do
     [[ $DRY_RUN -eq 1 ]] && args+=(--dry-run)
     [[ $KEEP_GOING -eq 1 ]] && args+=(--keep-going)
     [[ $SKIP_CORRECTNESS -eq 1 ]] && args+=(--skip-correctness)
+    pool="$SPEED_POOL"
+    [[ "$kind" == "rate" ]] && pool="$RATE_POOL"
+    [[ -n "$pool" ]] && args+=(--affinity "$pool")
 
     printf '\n==> collect %s (%s, %s, profile=%s)\n' \
         "$bench" "$kind" "$SIZE" "$profile"
