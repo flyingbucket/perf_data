@@ -305,7 +305,10 @@ def parse_cpus(text):
             continue
         if "-" in part:
             start, end = part.split("-", 1)
-            cpus.extend(range(int(start), int(end) + 1))
+            lo, hi = int(start), int(end)
+            if lo > hi:
+                raise ValueError(f"reversed CPU range: {part!r}")
+            cpus.extend(range(lo, hi + 1))
         else:
             cpus.append(int(part))
     return cpus
@@ -313,6 +316,9 @@ def parse_cpus(text):
 
 if cpus_env:
     pool = parse_cpus(cpus_env)
+    if not pool:
+        print(f"error: --cpus parsed to an empty pool: {cpus_env!r}", file=sys.stderr)
+        sys.exit(1)
     if jobs:
         pool = pool[:jobs]
     line = ",".join(str(cpu) for cpu in pool)
