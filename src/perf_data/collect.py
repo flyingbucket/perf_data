@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import json
 import os
+import queue
 import shutil
 import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, UTC
 from pathlib import Path
@@ -127,8 +130,13 @@ def collect(options: CollectOptions) -> list[CollectionSummary]:
         correctness = _correctness_check(options, bundle, commands)
 
     summaries: list[CollectionSummary] = []
+    repeats = options.repeats or profile.run.repeats
+    if options.affinity is not None:
+        return _collect_parallel(
+            options, bundle, groups, commands, batch_id, correctness, repeats
+        )
     stop = False
-    for repeat in range(1, (options.repeats or profile.run.repeats) + 1):
+    for repeat in range(1, repeats + 1):
         for group in groups:
             if stop:
                 break
@@ -209,6 +217,85 @@ def parse_affinity(text: str) -> list[int]:
     if len(set(cpus)) != len(cpus):
         raise ValueError(f"affinity list contains duplicate CPUs: {text!r}")
     return cpus
+
+
+def _collect_parallel(
+    options: CollectOptions,
+    bundle: ConfigBundle,
+    groups,
+    commands: list[SpecCommand],
+    batch_id: str,
+    correctness: dict | None,
+    repeats: int,
+) -> list[CollectionSummary]:
+    """Schedule runs across the affinity pool, one slot of CPUs per run.
+
+    A run holds its CPUs until it finishes; queued runs wait for a free slot.
+    """
+
+    profile = bundle.profile
+    units = (
+        profile.workload.copies
+        if profile.workload.kind == "rate"
+        else profile.workload.threads
+    )
+    pool = profile.run.affinity
+    slots = [pool[i : i + units] for i in range(0, len(pool) - units + 1, units)]
+    if options.with_system and len(slots) > 1:
+        print(
+            "warning: --with-system samples system-wide state; "
+            "concurrent runs contaminate those samples",
+            file=sys.stderr,
+        )
+    runs = [(repeat, group) for repeat in range(1, repeats + 1) for group in groups]
+    free: queue.Queue = queue.Queue()
+    for slot in slots:
+        free.put(slot)
+    stop = threading.Event()
+    errors: list[CollectError] = []
+    errors_lock = threading.Lock()
+
+    def run_one(repeat: int, group) -> CollectionSummary | None:
+        if stop.is_set():
+            return None
+        cpus = free.get()
+        if stop.is_set():
+            free.put(cpus)
+            return None
+        try:
+            run_id = _run_id(batch_id, profile, group.name, repeat)
+            print(f"run {run_id} cpus={cpus}")
+            run_bundle = bundle.model_copy(
+                update={
+                    "profile": profile.model_copy(
+                        update={
+                            "run": profile.run.model_copy(
+                                update={"affinity": cpus}
+                            )
+                        }
+                    )
+                }
+            )
+            summary = _collect_one(
+                options, run_bundle, group, commands, batch_id, repeat, correctness
+            )
+            if summary.status == "invalid" and not options.keep_going:
+                stop.set()
+            return summary
+        except CollectError as exc:
+            with errors_lock:
+                errors.append(exc)
+            stop.set()
+            return None
+        finally:
+            free.put(cpus)
+
+    with ThreadPoolExecutor(max_workers=len(slots)) as executor:
+        futures = [executor.submit(run_one, repeat, group) for repeat, group in runs]
+        summaries = [future.result() for future in futures]
+    if errors:
+        raise errors[0]
+    return [summary for summary in summaries if summary is not None]
 
 
 def _group_commands(commands: list[SpecCommand]) -> list[list[SpecCommand]]:
@@ -1029,8 +1116,12 @@ def _plan(
         f"profile   {bundle.profile.name} affinity={bundle.profile.run.affinity}",
         f"commands  {len(commands)} in {len(_group_commands(commands))} copy/copies",
         f"cwd       {commands[0].cwd}",
-        "runs:",
     ]
+    if options.affinity is not None:
+        units = workload.copies if workload.kind == "rate" else workload.threads
+        pool = bundle.profile.run.affinity
+        lines.append(f"pool      {pool} slots={len(pool) // units}")
+    lines.append("runs:")
     for repeat in range(1, (options.repeats or bundle.profile.run.repeats) + 1):
         for group in groups:
             lines.append(

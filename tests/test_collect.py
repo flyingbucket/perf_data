@@ -3,17 +3,24 @@
 from __future__ import annotations
 
 import json
+import threading
+import time
 from pathlib import Path
 
 import pytest
 
 import perf_data.collect as collect_module
-from perf_data.collect import CollectError, CollectOptions, CommandOutcome
+from perf_data.collect import (
+    CollectError,
+    CollectOptions,
+    CollectionSummary,
+    CommandOutcome,
+)
 from perf_data.spec import SpecCommand
 from perf_data.validate import ValidationResult
 
 
-def _write_fake_bundle(tmp_path: Path) -> None:
+def _write_fake_bundle(tmp_path: Path, groups: tuple[str, ...] = ("base",)) -> None:
     machine_dir = tmp_path / "machines" / "fake"
     (machine_dir / "profiles").mkdir(parents=True)
     (machine_dir / "events").mkdir()
@@ -29,13 +36,14 @@ fingerprint = "0123456789abcdef"
 
 [[core_groups]]
 name = "all"
-cpus = [0, 1, 2, 3]
+cpus = [0, 1, 2, 3, 4, 5, 6, 7]
 pmu = "cpu"
 """,
         encoding="utf-8",
     )
+    groups_toml = ", ".join(f'"{name}"' for name in groups)
     (machine_dir / "profiles" / "profile.toml").write_text(
-        """\
+        f"""\
 schema_version = 2
 name = "profile"
 
@@ -50,19 +58,20 @@ size = "test"
 affinity = [0]
 
 [perf]
-groups = ["base"]
+groups = [{groups_toml}]
 """,
         encoding="utf-8",
     )
-    (machine_dir / "events" / "base.toml").write_text(
-        """\
+    for name in groups:
+        (machine_dir / "events" / f"{name}.toml").write_text(
+            f"""\
 schema_version = 1
-name = "base"
+name = "{name}"
 pmu = ""
 events = ["cycles"]
 """,
-        encoding="utf-8",
-    )
+            encoding="utf-8",
+        )
     (machine_dir / "spec").mkdir()
     (machine_dir / "spec" / "config.cfg").write_text("", encoding="utf-8")
 
@@ -313,3 +322,217 @@ def test_cli_affinity_flag(monkeypatch) -> None:
     assert cli.main(argv) == 0
     assert captured[0].affinity == [2, 3]
     assert cli.main(argv[:-1] + ["abc"]) == 2
+
+
+def _patch_collect_run(monkeypatch, tmp_path: Path, fake_one, groups) -> None:
+    _write_fake_bundle(tmp_path, groups=groups)
+    monkeypatch.setattr(collect_module, "find_run_dir", lambda *a, **k: tmp_path)
+    monkeypatch.setattr(collect_module, "invoke", lambda *a, **k: [])
+    monkeypatch.setattr(collect_module, "_check_commands", lambda *a, **k: [])
+    monkeypatch.setattr(collect_module, "ensure_static", lambda *a, **k: None)
+    monkeypatch.setattr(collect_module, "_check_smt", lambda *a, **k: None)
+    monkeypatch.setattr(collect_module, "_plan", lambda *a, **k: [])
+    monkeypatch.setattr(collect_module, "_collect_one", fake_one)
+
+
+def _run_options(tmp_path: Path, pool: list[int], **kwargs) -> CollectOptions:
+    kwargs.setdefault("repeats", 1)
+    return CollectOptions(
+        machine="fake",
+        profile="profile",
+        config="config",
+        bench="bench",
+        skip_correctness=True,
+        affinity=pool,
+        root=tmp_path,
+        **kwargs,
+    )
+
+
+def _summary(repeat: int, group_name: str, status: str = "valid") -> CollectionSummary:
+    return CollectionSummary(
+        run_dir=Path("."),
+        run_id=f"r{repeat}-{group_name}",
+        status=status,
+        flags=[],
+        duration_s=0.0,
+    )
+
+
+def test_parallel_runs_use_disjoint_cpus(tmp_path: Path, monkeypatch) -> None:
+    groups = ("g0", "g1", "g2", "g3")
+    barrier = threading.Barrier(4, timeout=5)
+    seen: list[list[int]] = []
+    lock = threading.Lock()
+
+    def fake_one(options, bundle, group, commands, batch_id, repeat, correctness):
+        with lock:
+            seen.append(bundle.profile.run.affinity)
+        barrier.wait()
+        return _summary(repeat, group.name)
+
+    _patch_collect_run(monkeypatch, tmp_path, fake_one, groups)
+    summaries = collect_module.collect(_run_options(tmp_path, [0, 2, 4, 6]))
+    assert len(summaries) == 4
+    assert sorted(tuple(cpus) for cpus in seen) == [(0,), (2,), (4,), (6,)]
+
+
+def test_parallelism_capped_by_pool(tmp_path: Path, monkeypatch) -> None:
+    groups = tuple(f"g{i}" for i in range(6))
+    lock = threading.Lock()
+    active = 0
+    peak = 0
+    done: list[str] = []
+
+    def fake_one(options, bundle, group, commands, batch_id, repeat, correctness):
+        nonlocal active, peak
+        with lock:
+            active += 1
+            peak = max(peak, active)
+        time.sleep(0.02)
+        with lock:
+            active -= 1
+            done.append(group.name)
+        return _summary(repeat, group.name)
+
+    _patch_collect_run(monkeypatch, tmp_path, fake_one, groups)
+    summaries = collect_module.collect(_run_options(tmp_path, [0, 2]))
+    assert len(summaries) == 6
+    assert len(done) == 6
+    assert peak == 2
+
+
+def test_core_held_until_run_finishes(tmp_path: Path, monkeypatch) -> None:
+    groups = tuple(f"g{i}" for i in range(4))
+    intervals: dict[int, list[tuple[float, float]]] = {}
+    lock = threading.Lock()
+
+    def fake_one(options, bundle, group, commands, batch_id, repeat, correctness):
+        cpu = bundle.profile.run.affinity[0]
+        start = time.monotonic()
+        time.sleep(0.05)
+        end = time.monotonic()
+        with lock:
+            intervals.setdefault(cpu, []).append((start, end))
+        return _summary(repeat, group.name)
+
+    _patch_collect_run(monkeypatch, tmp_path, fake_one, groups)
+    collect_module.collect(_run_options(tmp_path, [0, 2]))
+    assert sum(len(v) for v in intervals.values()) == 4
+    for spans in intervals.values():
+        spans.sort()
+        for before, after in zip(spans, spans[1:]):
+            assert after[0] >= before[1]
+
+
+def test_summary_order_repeat_major(tmp_path: Path, monkeypatch) -> None:
+    def fake_one(options, bundle, group, commands, batch_id, repeat, correctness):
+        return _summary(repeat, group.name)
+
+    _patch_collect_run(monkeypatch, tmp_path, fake_one, ("g0", "g1"))
+    summaries = collect_module.collect(_run_options(tmp_path, [0, 2], repeats=2))
+    assert [s.run_id for s in summaries] == ["r1-g0", "r1-g1", "r2-g0", "r2-g1"]
+
+
+def test_invalid_stops_dispatch_without_keep_going(
+    tmp_path: Path, monkeypatch
+) -> None:
+    calls: list[str] = []
+
+    def fake_one(options, bundle, group, commands, batch_id, repeat, correctness):
+        calls.append(group.name)
+        status = "invalid" if group.name == "g0" else "valid"
+        return _summary(repeat, group.name, status)
+
+    _patch_collect_run(monkeypatch, tmp_path, fake_one, ("g0", "g1", "g2"))
+    summaries = collect_module.collect(_run_options(tmp_path, [0]))
+    assert calls == ["g0"]
+    assert len(summaries) == 1
+    assert summaries[0].status == "invalid"
+
+
+def test_keep_going_runs_all(tmp_path: Path, monkeypatch) -> None:
+    calls: list[str] = []
+
+    def fake_one(options, bundle, group, commands, batch_id, repeat, correctness):
+        calls.append(group.name)
+        status = "invalid" if group.name == "g0" else "valid"
+        return _summary(repeat, group.name, status)
+
+    _patch_collect_run(monkeypatch, tmp_path, fake_one, ("g0", "g1", "g2"))
+    summaries = collect_module.collect(
+        _run_options(tmp_path, [0], keep_going=True)
+    )
+    assert calls == ["g0", "g1", "g2"]
+    assert len(summaries) == 3
+
+
+def test_collect_error_raises_after_inflight(tmp_path: Path, monkeypatch) -> None:
+    errored = threading.Event()
+    finished = threading.Event()
+    calls: list[str] = []
+    lock = threading.Lock()
+
+    def fake_one(options, bundle, group, commands, batch_id, repeat, correctness):
+        with lock:
+            calls.append(group.name)
+        if group.name == "g0":
+            assert errored.wait(timeout=5)
+            finished.set()
+            return _summary(repeat, group.name)
+        if group.name == "g1":
+            errored.set()
+            raise CollectError("boom")
+        return _summary(repeat, group.name)
+
+    _patch_collect_run(monkeypatch, tmp_path, fake_one, ("g0", "g1", "g2"))
+    with pytest.raises(CollectError, match="boom"):
+        collect_module.collect(_run_options(tmp_path, [0, 2]))
+    assert finished.is_set()
+    assert sorted(calls) == ["g0", "g1"]
+
+
+def test_serial_path_unchanged_without_affinity(tmp_path: Path, monkeypatch) -> None:
+    parallel_calls: list = []
+    monkeypatch.setattr(
+        collect_module,
+        "_collect_parallel",
+        lambda *a, **k: parallel_calls.append(a) or [],
+    )
+
+    def fake_one(options, bundle, group, commands, batch_id, repeat, correctness):
+        assert bundle.profile.run.affinity == [0]
+        return _summary(repeat, group.name)
+
+    _patch_collect_run(monkeypatch, tmp_path, fake_one, ("base",))
+    options = _run_options(tmp_path, [0])
+    options.affinity = None
+    summaries = collect_module.collect(options)
+    assert parallel_calls == []
+    assert len(summaries) == 1
+
+
+def test_with_system_parallel_warns(tmp_path: Path, monkeypatch, capsys) -> None:
+    def fake_one(options, bundle, group, commands, batch_id, repeat, correctness):
+        return _summary(repeat, group.name)
+
+    _patch_collect_run(monkeypatch, tmp_path, fake_one, ("base",))
+    collect_module.collect(_run_options(tmp_path, [0, 2], with_system=True))
+    assert "system" in capsys.readouterr().err
+
+
+def test_dry_run_plan_shows_pool(tmp_path: Path, monkeypatch) -> None:
+    _write_fake_bundle(tmp_path)
+    command = SpecCommand(argv=["./bench"], cwd=tmp_path, raw="./bench")
+    monkeypatch.setattr(collect_module, "find_run_dir", lambda *a, **k: tmp_path)
+    monkeypatch.setattr(collect_module, "invoke", lambda *a, **k: [command])
+    monkeypatch.setattr(
+        collect_module, "_check_commands", lambda *a, **k: [command]
+    )
+    monkeypatch.setattr(collect_module, "_check_smt", lambda *a, **k: None)
+    lines: list[str] = []
+    monkeypatch.setattr(
+        collect_module, "_print_plan", lambda plan: lines.extend(plan)
+    )
+    collect_module.collect(_run_options(tmp_path, [2, 3], dry_run=True))
+    assert any("slots=2" in line for line in lines)
