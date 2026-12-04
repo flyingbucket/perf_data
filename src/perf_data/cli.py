@@ -7,7 +7,13 @@ import sys
 from pathlib import Path
 
 from . import spec
-from .collect import CollectError, CollectOptions, collect, validate_existing
+from .collect import (
+    CollectError,
+    CollectOptions,
+    collect,
+    parse_affinity,
+    validate_existing,
+)
 from .config import repo_root, spec_config_path
 from .index import build_index
 from .summary import build_summary
@@ -93,6 +99,11 @@ def _parser() -> argparse.ArgumentParser:
         "--with-system",
         action="store_true",
         help="sample system background state into system.csv",
+    )
+    collect_parser.add_argument(
+        "--affinity",
+        default=None,
+        help="usable CPU pool for this benchmark's runs, e.g. 0,2,4-6",
     )
 
     validate_parser = sub.add_parser("validate", help="re-validate an existing run")
@@ -218,6 +229,7 @@ def _collect(args: argparse.Namespace) -> int:
         keep_going=args.keep_going,
         skip_correctness=args.skip_correctness,
         with_system=args.with_system,
+        affinity=parse_affinity(args.affinity) if args.affinity else None,
         root=root,
     )
     summaries = collect(options)

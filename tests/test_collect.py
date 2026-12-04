@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 import perf_data.collect as collect_module
-from perf_data.collect import CollectOptions, CommandOutcome
+from perf_data.collect import CollectError, CollectOptions, CommandOutcome
 from perf_data.spec import SpecCommand
 from perf_data.validate import ValidationResult
 
@@ -186,3 +186,130 @@ def test_cli_with_system_flag(monkeypatch) -> None:
     assert captured[0].with_system is False
     assert cli.main(argv + ["--with-system"]) == 0
     assert captured[1].with_system is True
+
+
+def test_parse_affinity_list_and_ranges() -> None:
+    assert collect_module.parse_affinity("0,2,4-6") == [0, 2, 4, 5, 6]
+
+
+@pytest.mark.parametrize("text", ["", "0,0", "abc", "1-"])
+def test_parse_affinity_rejects_empty_duplicates_garbage(text: str) -> None:
+    with pytest.raises(ValueError):
+        collect_module.parse_affinity(text)
+
+
+def _patch_dry_run(monkeypatch, tmp_path: Path, captured: list) -> None:
+    _write_fake_bundle(tmp_path)
+    monkeypatch.setattr(collect_module, "find_run_dir", lambda *a, **k: tmp_path)
+    monkeypatch.setattr(collect_module, "invoke", lambda *a, **k: [])
+    monkeypatch.setattr(collect_module, "_check_commands", lambda *a, **k: [])
+
+    def fake_plan(options, bundle, groups, commands, batch_id):
+        captured.append(bundle.profile.run.affinity)
+        return []
+
+    monkeypatch.setattr(collect_module, "_plan", fake_plan)
+    monkeypatch.setattr(collect_module, "_print_plan", lambda *a, **k: None)
+
+
+def _dry_run_options(tmp_path: Path, affinity: list[int], profile: str = "profile"):
+    return CollectOptions(
+        machine="fake",
+        profile=profile,
+        config="config",
+        bench="bench",
+        dry_run=True,
+        affinity=affinity,
+        root=tmp_path,
+    )
+
+
+def test_affinity_override_reaches_plan(tmp_path: Path, monkeypatch) -> None:
+    captured: list = []
+    _patch_dry_run(monkeypatch, tmp_path, captured)
+    collect_module.collect(_dry_run_options(tmp_path, [2, 3]))
+    assert captured == [[2, 3]]
+
+
+def test_affinity_unknown_cpu_rejected(tmp_path: Path, monkeypatch) -> None:
+    _patch_dry_run(monkeypatch, tmp_path, [])
+    with pytest.raises(CollectError, match="not listed in machine.toml"):
+        collect_module.collect(_dry_run_options(tmp_path, [99]))
+
+
+def test_affinity_pool_smaller_than_units_rejected(
+    tmp_path: Path, monkeypatch
+) -> None:
+    _patch_dry_run(monkeypatch, tmp_path, [])
+    (tmp_path / "machines" / "fake" / "profiles" / "multi.toml").write_text(
+        """\
+schema_version = 2
+name = "multi"
+
+[workload]
+kind = "speed"
+parallel = "multi"
+copies = 1
+threads = 4
+
+[run]
+size = "test"
+affinity = [0, 1, 2, 3]
+
+[perf]
+groups = ["base"]
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(CollectError, match="needs 4 CPUs"):
+        collect_module.collect(_dry_run_options(tmp_path, [0, 1], profile="multi"))
+
+
+def test_check_smt_rejects_siblings(tmp_path: Path) -> None:
+    sys_root = tmp_path / "sys"
+    for cpu in (0, 8):
+        topology = (
+            sys_root / "devices" / "system" / "cpu" / f"cpu{cpu}" / "topology"
+        )
+        topology.mkdir(parents=True)
+        (topology / "thread_siblings_list").write_text("0,8\n", encoding="utf-8")
+    with pytest.raises(CollectError, match="SMT"):
+        collect_module._check_smt([0, 8], sys_root=sys_root)
+    collect_module._check_smt([0, 2], sys_root=sys_root)
+
+
+def test_collect_checks_smt_only_when_parallel(tmp_path: Path, monkeypatch) -> None:
+    calls: list = []
+    monkeypatch.setattr(
+        collect_module, "_check_smt", lambda pool, **k: calls.append(pool)
+    )
+    _patch_dry_run(monkeypatch, tmp_path, [])
+    collect_module.collect(_dry_run_options(tmp_path, [2]))
+    assert calls == []
+    collect_module.collect(_dry_run_options(tmp_path, [2, 3]))
+    assert calls == [[2, 3]]
+
+
+def test_cli_affinity_flag(monkeypatch) -> None:
+    from perf_data import cli
+
+    captured: list[CollectOptions] = []
+    monkeypatch.setattr(
+        cli, "collect", lambda options: captured.append(options) or []
+    )
+    argv = [
+        "collect",
+        "--machine",
+        "fake",
+        "--profile",
+        "profile",
+        "--config",
+        "config",
+        "--bench",
+        "bench",
+        "--affinity",
+        "2,3",
+    ]
+    assert cli.main(argv) == 0
+    assert captured[0].affinity == [2, 3]
+    assert cli.main(argv[:-1] + ["abc"]) == 2

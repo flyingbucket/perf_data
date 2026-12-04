@@ -58,6 +58,7 @@ class CollectOptions:
     keep_going: bool = False
     skip_correctness: bool = False
     with_system: bool = False
+    affinity: list[int] | None = None
     root: Path = field(default_factory=repo_root)
 
 
@@ -91,6 +92,8 @@ class CollectionSummary:
 
 def collect(options: CollectOptions) -> list[CollectionSummary]:
     bundle = load_bundle(options.machine, options.profile, options.config, options.root)
+    if options.affinity is not None:
+        bundle = _override_affinity(bundle, options.affinity)
     profile = bundle.profile
     groups = _select_groups(bundle, options.groups)
     _check_affinity(bundle, groups)
@@ -144,6 +147,68 @@ def collect(options: CollectOptions) -> list[CollectionSummary]:
         if stop:
             break
     return summaries
+
+
+def _override_affinity(bundle: ConfigBundle, pool: list[int]) -> ConfigBundle:
+    """Replace the profile affinity with a CLI-provided pool of usable CPUs."""
+
+    profile = bundle.profile
+    units = (
+        profile.workload.copies
+        if profile.workload.kind == "rate"
+        else profile.workload.threads
+    )
+    if units > len(pool):
+        raise CollectError(
+            f"{profile.workload.kind} workload needs {units} CPUs, "
+            f"got affinity={len(pool)}"
+        )
+    if len(pool) > units:
+        _check_smt(pool)
+    return bundle.model_copy(
+        update={
+            "profile": profile.model_copy(
+                update={"run": profile.run.model_copy(update={"affinity": pool})}
+            )
+        }
+    )
+
+
+def _check_smt(pool: list[int], sys_root: Path = Path("/sys")) -> None:
+    """Reject pools that place concurrent runs on SMT siblings of one core."""
+
+    pool_set = set(pool)
+    for cpu in pool:
+        path = (
+            sys_root
+            / "devices"
+            / "system"
+            / "cpu"
+            / f"cpu{cpu}"
+            / "topology"
+            / "thread_siblings_list"
+        )
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        shared = sorted(pool_set & set(_parse_cpu_list(text)))
+        if len(shared) > 1:
+            raise CollectError(
+                f"affinity CPUs {shared} are SMT siblings of one physical core; "
+                "parallel runs must use distinct physical cores"
+            )
+
+
+def parse_affinity(text: str) -> list[int]:
+    """Parse a CLI CPU pool such as ``0,2,4-6`` into a list of CPU ids."""
+
+    cpus = _parse_cpu_list(text)
+    if not cpus:
+        raise ValueError(f"affinity list is empty: {text!r}")
+    if len(set(cpus)) != len(cpus):
+        raise ValueError(f"affinity list contains duplicate CPUs: {text!r}")
+    return cpus
 
 
 def _group_commands(commands: list[SpecCommand]) -> list[list[SpecCommand]]:
