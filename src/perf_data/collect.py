@@ -57,6 +57,7 @@ class CollectOptions:
     dry_run: bool = False
     keep_going: bool = False
     skip_correctness: bool = False
+    with_system: bool = False
     root: Path = field(default_factory=repo_root)
 
 
@@ -204,16 +205,19 @@ def _collect_one(
 
     start_utc = utc_now()
     start_mono = monotonic_raw_ns()
-    sampler = SystemSampler(
-        interval_ms=profile.perf.interval_ms,
-        cpus=profile.run.affinity,
-        output=run_dir / "system.csv",
-    )
-    sampler.start()
+    sampler = None
+    if options.with_system:
+        sampler = SystemSampler(
+            interval_ms=profile.perf.interval_ms,
+            cpus=profile.run.affinity,
+            output=run_dir / "system.csv",
+        )
+        sampler.start()
     try:
         outcome = _execute(commands, run_dir, profile, group)
     finally:
-        sampler.stop()
+        if sampler is not None:
+            sampler.stop()
     end_mono = monotonic_raw_ns()
     end_utc = utc_now()
 
@@ -831,6 +835,7 @@ def _build_meta(
             "repeat": repeat,
             "profile": profile.name,
             "batch_id": batch_id,
+            "system_sample": options.with_system,
         },
         "perf": {
             "event_group": group.name,

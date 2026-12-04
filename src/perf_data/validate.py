@@ -86,9 +86,10 @@ def validate_run(
             warn("event_not_counted")
             flags.extend(f"not_counted:{event}" for event in not_counted)
 
-    system_path = run_dir / "system.csv"
-    if not system_path.is_file() or _csv_rows(system_path) <= 1:
-        warn("no_system_samples")
+    if meta.get("run", {}).get("system_sample", True):
+        system_path = run_dir / "system.csv"
+        if not system_path.is_file() or _csv_rows(system_path) <= 1:
+            warn("no_system_samples")
 
     required_governor = profile.run.governor
     if required_governor and meta["software"].get("governor") != required_governor:

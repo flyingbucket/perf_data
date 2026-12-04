@@ -25,9 +25,12 @@ def _profile() -> Profile:
 
 
 def _meta(
-    enabled_pct: float = 100.0, exit_code: int = 0, timed_out: bool = False
+    enabled_pct: float = 100.0,
+    exit_code: int = 0,
+    timed_out: bool = False,
+    system_sample: bool | None = True,
 ) -> dict:
-    return {
+    meta = {
         "validation": {
             "exit_code": exit_code,
             "timed_out": timed_out,
@@ -40,6 +43,9 @@ def _meta(
         "software": {"governor": "performance"},
         "machine": {"governor": "performance"},
     }
+    if system_sample is not None:
+        meta["run"] = {"system_sample": system_sample}
+    return meta
 
 
 def _write_run(tmp_path: Path, enabled_pct: float = 100.0) -> Path:
@@ -152,3 +158,27 @@ def test_event_with_no_values_warns(tmp_path: Path) -> None:
         handle.write("200,cpu_core/branches/u,,,0,0,100.00\n")
     result = validate_run(_meta(), _profile(), run_dir, EVENTS + ["cpu_core/branches/"])
     assert "event_not_counted" in result.quality_flags
+
+
+def test_system_check_skipped_when_sampling_disabled(tmp_path: Path) -> None:
+    run_dir = _write_run(tmp_path)
+    (run_dir / "system.csv").unlink()
+    result = validate_run(_meta(system_sample=False), _profile(), run_dir, EVENTS)
+    assert result.status == "valid"
+    assert "no_system_samples" not in result.quality_flags
+
+
+def test_system_check_warns_when_sampling_enabled(tmp_path: Path) -> None:
+    run_dir = _write_run(tmp_path)
+    (run_dir / "system.csv").unlink()
+    result = validate_run(_meta(system_sample=True), _profile(), run_dir, EVENTS)
+    assert result.status == "warn"
+    assert "no_system_samples" in result.quality_flags
+
+
+def test_legacy_meta_without_field_still_checks_system(tmp_path: Path) -> None:
+    run_dir = _write_run(tmp_path)
+    (run_dir / "system.csv").unlink()
+    result = validate_run(_meta(system_sample=None), _profile(), run_dir, EVENTS)
+    assert result.status == "warn"
+    assert "no_system_samples" in result.quality_flags

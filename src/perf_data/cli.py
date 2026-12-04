@@ -89,6 +89,11 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="skip the no-perf correctness run",
     )
+    collect_parser.add_argument(
+        "--with-system",
+        action="store_true",
+        help="sample system background state into system.csv",
+    )
 
     validate_parser = sub.add_parser("validate", help="re-validate an existing run")
     validate_parser.add_argument("--run-id", required=True)
@@ -212,6 +217,7 @@ def _collect(args: argparse.Namespace) -> int:
         dry_run=args.dry_run,
         keep_going=args.keep_going,
         skip_correctness=args.skip_correctness,
+        with_system=args.with_system,
         root=root,
     )
     summaries = collect(options)
