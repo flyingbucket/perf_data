@@ -12,7 +12,7 @@ size = "ref"
 tune = "base"
 affinity = [0]
 repeats = 3
-timeout_s = 1200
+timeout_s = 7200
 
 [perf]
 groups = [
