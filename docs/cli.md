@@ -429,6 +429,14 @@ OMP_THREAD_LIMIT=<threads>
 - 每个 run 的 `meta.run.affinity` 记录实际分到的核心。
 - 池大小等于 units 时等价于严格覆盖 affinity，串行执行。
 - 不传 `--affinity` 时使用 profile affinity，行为与串行采集一致。
+- 并行度 > 1 时每个槽位使用独立 run 目录：槽位 0 用 prepare 生成的目录，
+  槽位 i 用同级克隆 `<run_dir>.slot<i>`，批次结束后删除。
+
+并发 run 共用一个 SPEC run 目录时会同时写同一份日志与历史文件
+（如 628.pop2_s 的 `ocn.log`），既污染验证输出，也让 I/O 互相等待。
+克隆用 `cp -a --reflink=auto`：btrfs/xfs 上共享 extent，几乎不占额外空间，
+其他文件系统退化为普通复制。克隆与原目录同级，SPEC 计划中的相对路径
+`../run_.../exe` 仍指向原可执行文件；`meta.command.cwd` 记录实际使用的目录。
 
 校验：
 

@@ -13,7 +13,7 @@ import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, UTC
 from pathlib import Path
 
@@ -219,6 +219,94 @@ def parse_affinity(text: str) -> list[int]:
     return cpus
 
 
+def _clone_run_dir(source: Path, slot: int) -> Path:
+    """Copy a SPEC run dir so concurrent slots never share output files.
+
+    The clone sits beside the original, so relative ``../run_.../exe`` paths in
+    the SPEC plan still resolve. ``cp --reflink=auto`` shares extents on CoW
+    filesystems and falls back to a plain copy elsewhere.
+    """
+
+    target = source.with_name(f"{source.name}.slot{slot}")
+    if target.exists():
+        shutil.rmtree(target)
+    completed = subprocess.run(
+        ["cp", "-a", "--reflink=auto", str(source), str(target)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        shutil.rmtree(target, ignore_errors=True)
+        raise CollectError(
+            f"cannot clone run directory {source} -> {target}: "
+            f"{completed.stderr.strip()}"
+        )
+    return target
+
+
+def _relocate(path: Path | None, source: Path, target: Path) -> Path | None:
+    """Move a path into the clone when it lives under the original run dir."""
+
+    if path is None:
+        return None
+    try:
+        relative = path.relative_to(source)
+    except ValueError:
+        return path
+    return target / relative
+
+
+def _slot_command(command: SpecCommand, source: Path, target: Path) -> SpecCommand:
+    argv = [
+        str(_relocate(Path(token), source, target)) if token.startswith("/") else token
+        for token in command.argv
+    ]
+    return replace(
+        command,
+        argv=argv,
+        cwd=target,
+        stdin=_relocate(command.stdin, source, target),
+        stdout=_relocate(command.stdout, source, target),
+        stderr=_relocate(command.stderr, source, target),
+    )
+
+
+def _prepare_slots(
+    commands: list[SpecCommand], count: int
+) -> tuple[list[list[SpecCommand]], list[Path]]:
+    """Give every parallel slot its own run directory.
+
+    Slot zero keeps the prepared directory. Without isolation, concurrent runs
+    of one benchmark write the same logs and history files, which corrupts
+    validation output and serialises their I/O.
+    """
+
+    per_slot = [commands]
+    clones: list[Path] = []
+    if count <= 1:
+        return per_slot, clones
+    for slot in range(1, count):
+        mapping: dict[Path, Path] = {}
+        relocated: list[SpecCommand] = []
+        try:
+            for command in commands:
+                source = command.cwd
+                target = mapping.get(source)
+                if target is None:
+                    target = _clone_run_dir(source, slot)
+                    mapping[source] = target
+                    clones.append(target)
+                    print(f"slot {slot} run dir {target}")
+                relocated.append(_slot_command(command, source, target))
+        except BaseException:
+            for clone in clones:
+                shutil.rmtree(clone, ignore_errors=True)
+            raise
+        per_slot.append(relocated)
+    return per_slot, clones
+
+
 def _collect_parallel(
     options: CollectOptions,
     bundle: ConfigBundle,
@@ -248,9 +336,10 @@ def _collect_parallel(
             file=sys.stderr,
         )
     runs = [(repeat, group) for repeat in range(1, repeats + 1) for group in groups]
+    slot_commands, clones = _prepare_slots(commands, len(slots))
     free: queue.Queue = queue.Queue()
-    for slot in slots:
-        free.put(slot)
+    for index, slot in enumerate(slots):
+        free.put((index, slot))
     stop = threading.Event()
     errors: list[CollectError] = []
     errors_lock = threading.Lock()
@@ -258,9 +347,9 @@ def _collect_parallel(
     def run_one(repeat: int, group) -> CollectionSummary | None:
         if stop.is_set():
             return None
-        cpus = free.get()
+        index, cpus = free.get()
         if stop.is_set():
-            free.put(cpus)
+            free.put((index, cpus))
             return None
         try:
             run_id = _run_id(batch_id, profile, group.name, repeat)
@@ -277,7 +366,13 @@ def _collect_parallel(
                 }
             )
             summary = _collect_one(
-                options, run_bundle, group, commands, batch_id, repeat, correctness
+                options,
+                run_bundle,
+                group,
+                slot_commands[index],
+                batch_id,
+                repeat,
+                correctness,
             )
             if summary.status == "invalid" and not options.keep_going:
                 stop.set()
@@ -291,7 +386,7 @@ def _collect_parallel(
             stop.set()
             raise
         finally:
-            free.put(cpus)
+            free.put((index, cpus))
 
     executor = ThreadPoolExecutor(max_workers=len(slots))
     try:
@@ -301,6 +396,9 @@ def _collect_parallel(
         stop.set()
         executor.shutdown(wait=True, cancel_futures=True)
         raise
+    finally:
+        for clone in clones:
+            shutil.rmtree(clone, ignore_errors=True)
     executor.shutdown(wait=True)
     if errors:
         raise errors[0]

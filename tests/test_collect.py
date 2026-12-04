@@ -611,3 +611,88 @@ def test_invalid_stops_dispatch_with_two_slots(tmp_path: Path, monkeypatch) -> N
     summaries = collect_module.collect(_run_options(tmp_path, [0, 2]))
     assert sorted(started) == ["g0", "g1"]
     assert [s.status for s in summaries] == ["invalid", "valid"]
+
+
+def _patch_run_dir(monkeypatch, tmp_path: Path) -> Path:
+    """Point the collector at a real run directory holding one input file."""
+
+    base = tmp_path / "run_base_test_fake-m64.0000"
+    base.mkdir()
+    (base / "input.dat").write_text("payload", encoding="utf-8")
+    command = SpecCommand(
+        argv=["./bench", "input.dat"], cwd=base, raw="./bench input.dat"
+    )
+    monkeypatch.setattr(collect_module, "find_run_dir", lambda *a, **k: base)
+    monkeypatch.setattr(collect_module, "invoke", lambda *a, **k: [command])
+    monkeypatch.setattr(
+        collect_module, "_check_commands", lambda *a, **k: [command]
+    )
+    return base
+
+
+def test_parallel_slots_use_isolated_run_dirs(tmp_path: Path, monkeypatch) -> None:
+    groups = ("g0", "g1")
+    barrier = threading.Barrier(2, timeout=5)
+    seen: list[Path] = []
+    lock = threading.Lock()
+
+    def fake_one(options, bundle, group, commands, batch_id, repeat, correctness):
+        cwd = commands[0].cwd
+        assert (cwd / "input.dat").read_text(encoding="utf-8") == "payload"
+        with lock:
+            seen.append(cwd)
+        barrier.wait()
+        return _summary(repeat, group.name)
+
+    _patch_collect_run(monkeypatch, tmp_path, fake_one, groups)
+    base = _patch_run_dir(monkeypatch, tmp_path)
+    collect_module.collect(_run_options(tmp_path, [0, 2]))
+    assert len(seen) == 2
+    assert len(set(seen)) == 2
+    assert base in seen
+    assert not base.with_name(f"{base.name}.slot1").exists()
+
+
+def test_single_slot_keeps_prepared_run_dir(tmp_path: Path, monkeypatch) -> None:
+    seen: list[Path] = []
+
+    def fake_one(options, bundle, group, commands, batch_id, repeat, correctness):
+        seen.append(commands[0].cwd)
+        return _summary(repeat, group.name)
+
+    _patch_collect_run(monkeypatch, tmp_path, fake_one, ("g0", "g1"))
+    base = _patch_run_dir(monkeypatch, tmp_path)
+    collect_module.collect(_run_options(tmp_path, [0]))
+    assert seen == [base, base]
+    assert not base.with_name(f"{base.name}.slot1").exists()
+
+
+def test_slot_command_relocates_only_paths_under_source(tmp_path: Path) -> None:
+    source = tmp_path / "run.0000"
+    target = tmp_path / "run.0000.slot1"
+    command = SpecCommand(
+        argv=[str(source / "bench"), "input.dat", "-O3"],
+        cwd=source,
+        raw="raw",
+        stdin=source / "in.txt",
+        stdout=source / "out.txt",
+        stderr=tmp_path / "elsewhere.log",
+    )
+    moved = collect_module._slot_command(command, source, target)
+    assert moved.cwd == target
+    assert moved.argv == [str(target / "bench"), "input.dat", "-O3"]
+    assert moved.stdin == target / "in.txt"
+    assert moved.stdout == target / "out.txt"
+    assert moved.stderr == tmp_path / "elsewhere.log"
+    assert moved.raw == "raw"
+
+
+def test_clones_removed_when_run_raises(tmp_path: Path, monkeypatch) -> None:
+    def fake_one(options, bundle, group, commands, batch_id, repeat, correctness):
+        raise OSError("boom")
+
+    _patch_collect_run(monkeypatch, tmp_path, fake_one, ("g0", "g1"))
+    base = _patch_run_dir(monkeypatch, tmp_path)
+    with pytest.raises(OSError):
+        collect_module.collect(_run_options(tmp_path, [0, 2]))
+    assert not base.with_name(f"{base.name}.slot1").exists()
