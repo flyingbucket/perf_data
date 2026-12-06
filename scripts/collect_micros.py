@@ -91,19 +91,32 @@ def compile_kernels(files: list[str]) -> dict[str, Path]:
     return bins
 
 
-def calibrate(bin_path: Path, mode: int, knobs: list[int], probe: int, core: int) -> int:
-    argv = ["taskset", "-c", str(core), str(bin_path), str(probe), str(mode), *[str(k) for k in knobs]]
-    for _ in range(4):
+def calibrate(bin_path: Path, mode: int, knobs: list[int], probe: int, cores: list[int]) -> int:
+    """Probe under the same concurrency as collection: one pinned probe per
+    core, take the slowest. Solo probes underestimate memory-bound configs."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def run_once(pr: int) -> float:
+        argv = ["taskset", "-c", str(cores[0]), str(bin_path), str(pr), str(mode), *[str(k) for k in knobs]]
         t0 = time.perf_counter()
         try:
-            subprocess.run(argv, check=True, capture_output=True, cwd=MICRO / "work", timeout=60)
+            with ThreadPoolExecutor(max_workers=len(cores)) as ex:
+                futs = [
+                    ex.submit(subprocess.run, ["taskset", "-c", str(c), str(bin_path), str(pr), str(mode), *[str(k) for k in knobs]],
+                              check=True, capture_output=True, cwd=MICRO / "work", timeout=90)
+                    for c in cores
+                ]
+                for f in futs:
+                    f.result()
         except subprocess.TimeoutExpired:
-            return max(1000, int(probe * 20.0 / 60.0))
-        dt = time.perf_counter() - t0
+            return 90.0
+        return time.perf_counter() - t0
+
+    for _ in range(4):
+        dt = run_once(probe)
         if dt >= 0.05:
             break
         probe *= 10
-        argv[argv.index(str(probe // 10))] = str(probe)
     return max(1000, int(probe * 20.0 / max(dt, 0.05)))
 
 
@@ -145,7 +158,7 @@ def main() -> None:
             g = rd.name.split("_micro_")[-1].rsplit("_r", 1)[0]
             if g in missing:
                 shutil.rmtree(rd, ignore_errors=True)
-        loops = calibrate(bins[c["file"]], c["mode"], c["knobs"], probe_loops(c["file"], c["mode"]), _profile_affinity(args.machine, c["profile"])[0])
+        loops = calibrate(bins[c["file"]], c["mode"], c["knobs"], probe_loops(c["file"], c["mode"]), _profile_affinity(args.machine, c["profile"])[:3])
         wd = MICRO / "work" / c["family"] / f"cfg{i:03d}"
         wd.mkdir(parents=True, exist_ok=True)
         cmd = SpecCommand(
