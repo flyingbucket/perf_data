@@ -40,11 +40,11 @@ def _profile_groups(machine: str, profile: str) -> list[str]:
         return tomllib.load(f)["perf"]["groups"]
 
 
-def _existing_runs(machine: str, bench: str) -> tuple[dict[str, Path], list[Path]]:
+def _existing_runs(machine: str, bench: str, config: str = "micro_o2_native") -> tuple[dict[str, Path], list[Path]]:
     """Valid, duration-gated runs already on disk per group; plus invalid dirs."""
     collected: dict[str, Path] = {}
     invalid: list[Path] = []
-    base = ROOT / "data" / "raw" / machine / "micro_o2_native" / bench / "micro"
+    base = ROOT / "data" / "raw" / machine / config / bench / "micro"
     for rd in sorted(base.glob("*")) if base.exists() else []:
         meta_p = rd / "meta.json"
         if not meta_p.exists():
@@ -127,14 +127,19 @@ def main() -> None:
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--workers", type=int, default=None, help="concurrent configs; default = core pool size, one core per config")
     ap.add_argument("--full", action="store_true", help="collect all big-aligned groups, not just core channel groups")
+    ap.add_argument("--hybrid", action="store_true", help="collect the hybrid microbench corpus (single binary + seed)")
     args = ap.parse_args()
+    global MICRO
+    if args.hybrid:
+        MICRO = ROOT / "benchmark" / "micros_hybrid"
+    cfg_name = "hybrid_microbench" if args.hybrid else "micro_o2_native"
     cfgs = json.loads((MICRO / "configs.json").read_text())
     if args.only:
         cfgs = [c for c in cfgs if args.only in c["family"]]
     if args.limit:
         cfgs = cfgs[: args.limit]
     skipped = []  # width=3 double-pumps 256-bit on non-AVX512 machines
-    if args.full:
+    if args.full and not args.hybrid:
         for prof in sorted({c["profile"] for c in cfgs}):
             mg, bg = _profile_groups(args.machine, prof), _profile_groups(args.machine, BIG_PROFILE[args.machine])
             if mg != bg:
@@ -144,9 +149,9 @@ def main() -> None:
 
     def one(i_c: tuple[int, dict]) -> dict:
         i, c = i_c
-        bench = c["family"][:-2] + f"_cfg{i:03d}_r"
+        bench = (f"hybrid_cfg{i:03d}_r" if args.hybrid else c["family"][:-2] + f"_cfg{i:03d}_r")
         want = _profile_groups(args.machine, c["profile"]) if args.full else CORE_GROUPS[args.machine]
-        collected, invalid_dirs = _existing_runs(args.machine, bench)
+        collected, invalid_dirs = _existing_runs(args.machine, bench, cfg_name)
         missing = [g for g in want if g not in collected]
         if not missing:
             return {
@@ -159,7 +164,7 @@ def main() -> None:
             if g in missing:
                 shutil.rmtree(rd, ignore_errors=True)
         my_cores = [pool[i % len(pool)]]
-        loops = calibrate(bins[c["file"]], c["mode"], c["knobs"], probe_loops(c["file"], c["mode"]), my_cores)
+        loops = 20000 if args.hybrid else calibrate(bins[c["file"]], c["mode"], c["knobs"], probe_loops(c["file"], c["mode"]), my_cores)
         wd = MICRO / "work" / c["family"] / f"cfg{i:03d}"
         wd.mkdir(parents=True, exist_ok=True)
         cmd = SpecCommand(
@@ -170,7 +175,7 @@ def main() -> None:
         opts = CollectOptions(
             machine=args.machine,
             profile=c["profile"],
-            config="micro_o2_native",
+            config=cfg_name,
             bench=bench,
             repeats=1,
             groups=missing,
@@ -180,12 +185,15 @@ def main() -> None:
             root=ROOT,
         )
         sums = collect_commands(opts, [cmd])
+        if args.hybrid and (wd / "composition.json").exists():
+            for sm in sums:
+                shutil.copy(wd / "composition.json", sm.run_dir / "composition.json")
         durs = [s.duration_s for s in sums]
         ok = bool(sums) and all(s.status == "valid" for s in sums) and all(5.0 <= d <= 60.0 for d in durs)
         if not ok and durs and max(durs) > 60.0:
             # feedback calibration: rescale loops by measured wall time, retry once
             loops = max(1000, int(loops * 20.0 / max(durs)))
-            for rd in list((ROOT / "data" / "raw" / args.machine / "micro_o2_native" / bench / "micro").glob("*")):
+            for rd in list((ROOT / "data" / "raw" / args.machine / cfg_name / bench / "micro").glob("*")):
                 shutil.rmtree(rd, ignore_errors=True)
             cmd = SpecCommand(
                 argv=[str(bins[c["file"]]), str(loops), str(c["mode"]), *[str(k) for k in c["knobs"]]],
@@ -212,8 +220,9 @@ def main() -> None:
     workers = args.workers or len(pool)
     with ThreadPoolExecutor(max_workers=workers) as ex:
         results = list(ex.map(one, enumerate(cfgs)))
-    report = {"machine": args.machine, "phase": "full" if args.full else "core", "configs": len(cfgs), "skipped": skipped, "results": results}
-    (MICRO / f"collection_report_{args.machine}.json").write_text(json.dumps(report, indent=1))
+    report = {"machine": args.machine, "phase": "hybrid" if args.hybrid else ("full" if args.full else "core"), "configs": len(cfgs), "skipped": skipped, "results": results}
+    suffix = "_hybrid" if args.hybrid else ""
+    (MICRO / f"collection_report{suffix}_{args.machine}.json").write_text(json.dumps(report, indent=1))
     nv = sum(r["gate"] == "valid" for r in results)
     print(f"collected {len(results)} configs, {nv} pass duration+validity gate")
     for r in results:

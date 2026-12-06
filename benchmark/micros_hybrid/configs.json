@@ -1,0 +1,2642 @@
+[
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   0,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   1,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   2,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   3,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   4,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   5,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   6,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   7,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   8,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   9,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   10,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   11,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   12,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   13,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   14,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   15,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   16,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   17,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   18,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   19,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   20,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   21,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   22,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   23,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   24,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   25,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   26,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   27,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   28,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   29,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   30,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   31,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   32,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   33,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   34,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   35,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   36,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   37,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   38,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   39,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   40,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   41,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   42,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   43,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   44,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   45,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   46,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   47,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   48,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   49,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   50,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   51,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   52,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   53,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   54,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   55,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   56,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   57,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   58,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   59,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   60,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   61,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   62,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   63,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   64,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   65,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   66,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   67,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   68,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   69,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   70,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   71,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   72,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   73,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   74,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   75,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   76,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   77,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   78,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   79,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   80,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   81,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   82,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   83,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   84,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   85,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   86,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   87,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   88,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   89,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   90,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   91,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   92,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   93,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   94,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   95,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   96,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   97,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   98,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   99,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   100,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   101,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   102,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   103,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   104,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   105,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   106,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   107,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   108,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   109,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   110,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   111,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   112,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   113,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   114,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   115,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   116,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   117,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   118,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   119,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   120,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   121,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   122,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   123,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   124,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   125,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   126,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   127,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   128,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   129,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   130,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   131,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   132,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   133,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   134,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   135,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   136,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   137,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   138,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   139,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   140,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   141,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   142,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   143,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   144,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   145,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   146,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   147,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   148,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   149,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   150,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   151,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   152,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   153,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   154,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   155,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   156,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   157,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   158,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   159,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   160,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   161,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   162,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   163,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   164,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   165,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   166,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   167,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   168,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   169,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   170,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   171,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   172,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   173,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   174,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   175,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   176,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   177,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   178,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   179,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   180,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   181,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   182,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   183,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   184,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   185,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   186,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   187,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   188,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   189,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   190,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   191,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   192,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   193,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   194,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   195,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   196,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   197,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   198,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   199,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   200,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   201,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   202,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   203,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   204,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   205,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   206,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   207,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   208,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   209,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   210,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   211,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   212,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   213,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   214,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   215,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   216,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   217,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   218,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   219,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   220,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   221,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   222,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   223,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   224,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   225,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   226,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   227,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   228,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   229,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   230,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   231,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   232,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   233,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   234,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   235,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   236,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   237,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   238,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ },
+ {
+  "family": "hybrid_r",
+  "file": "hybrid_kernel",
+  "mode": 0,
+  "knobs": [
+   239,
+   0,
+   0
+  ],
+  "profile": "micro_mem"
+ }
+]
