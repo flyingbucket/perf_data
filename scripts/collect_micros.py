@@ -125,7 +125,7 @@ def main() -> None:
     ap.add_argument("--machine", default="magi_desktop")
     ap.add_argument("--only", default=None)
     ap.add_argument("--limit", type=int, default=None)
-    ap.add_argument("--workers", type=int, default=None, help="concurrent configs; default fills the core pool (pool//3 + 1)")
+    ap.add_argument("--workers", type=int, default=None, help="concurrent configs; default = core pool size, one core per config")
     ap.add_argument("--full", action="store_true", help="collect all big-aligned groups, not just core channel groups")
     args = ap.parse_args()
     cfgs = json.loads((MICRO / "configs.json").read_text())
@@ -158,7 +158,8 @@ def main() -> None:
             g = rd.name.split("_micro_")[-1].rsplit("_r", 1)[0]
             if g in missing:
                 shutil.rmtree(rd, ignore_errors=True)
-        loops = calibrate(bins[c["file"]], c["mode"], c["knobs"], probe_loops(c["file"], c["mode"]), _profile_affinity(args.machine, c["profile"])[:3])
+        my_cores = [pool[i % len(pool)]]
+        loops = calibrate(bins[c["file"]], c["mode"], c["knobs"], probe_loops(c["file"], c["mode"]), my_cores)
         wd = MICRO / "work" / c["family"] / f"cfg{i:03d}"
         wd.mkdir(parents=True, exist_ok=True)
         cmd = SpecCommand(
@@ -173,7 +174,7 @@ def main() -> None:
             bench=bench,
             repeats=1,
             groups=missing,
-            affinity=_profile_affinity(args.machine, c["profile"]),
+            affinity=my_cores,
             skip_correctness=True,
             keep_going=True,
             root=ROOT,
@@ -207,7 +208,8 @@ def main() -> None:
             "groups_existing": sorted(collected),
         }
 
-    workers = args.workers or max(2, len(_profile_affinity(args.machine, cfgs[0]["profile"])) // 3 + 1)
+    pool = _profile_affinity(args.machine, cfgs[0]["profile"])
+    workers = args.workers or len(pool)
     with ThreadPoolExecutor(max_workers=workers) as ex:
         results = list(ex.map(one, enumerate(cfgs)))
     report = {"machine": args.machine, "phase": "full" if args.full else "core", "configs": len(cfgs), "skipped": skipped, "results": results}
