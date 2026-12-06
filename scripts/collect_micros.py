@@ -90,12 +90,18 @@ def compile_kernels(files: list[str]) -> dict[str, Path]:
 
 def calibrate(bin_path: Path, mode: int, knobs: list[int], probe: int, core: int) -> int:
     argv = ["taskset", "-c", str(core), str(bin_path), str(probe), str(mode), *[str(k) for k in knobs]]
-    t0 = time.perf_counter()
-    subprocess.run(argv, check=True, capture_output=True, cwd=MICRO / "work")
-    dt = time.perf_counter() - t0
-    if dt < 0.02:
-        return 10_000_000_000
-    return max(1000, min(10_000_000_000, int(probe * 20.0 / dt)))
+    for _ in range(4):
+        t0 = time.perf_counter()
+        try:
+            subprocess.run(argv, check=True, capture_output=True, cwd=MICRO / "work", timeout=60)
+        except subprocess.TimeoutExpired:
+            return max(1000, int(probe * 20.0 / 60.0))
+        dt = time.perf_counter() - t0
+        if dt >= 0.05:
+            break
+        probe *= 10
+        argv[argv.index(str(probe // 10))] = str(probe)
+    return max(1000, int(probe * 20.0 / max(dt, 0.05)))
 
 
 def main() -> None:
@@ -120,7 +126,7 @@ def main() -> None:
 
     def one(i_c: tuple[int, dict]) -> dict:
         i, c = i_c
-        bench = c["family"].replace("_r", f"_cfg{i:03d}_r")
+        bench = c["family"][:-2] + f"_cfg{i:03d}_r"
         want = _profile_groups(args.machine, c["profile"])
         collected, invalid_dirs = _existing_runs(args.machine, bench)
         missing = [g for g in want if g not in collected]
