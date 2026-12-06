@@ -22,7 +22,13 @@ int main(int argc, char **argv){
             if (k1==0){ for (int c=0;c<chain;c++) acc[c] = acc[c]*1.0000001 + 0.5; }
             else if (k1==1){ __m128d v=_mm_set1_pd(1.0000001); for (int c=0;c<chain;c++){ __m128d a=_mm_loadu_pd(acc+2*c); a=_mm_add_pd(_mm_mul_pd(a,v),_mm_set1_pd(0.5)); _mm_storeu_pd(acc+2*c,a);} }
             else if (k1==2){ __m256d v=_mm256_set1_pd(1.0000001); for (int c=0;c<chain;c++){ __m256d a=_mm256_loadu_pd(acc+4*c); a=_mm256_add_pd(_mm256_mul_pd(a,v),_mm256_set1_pd(0.5)); _mm256_storeu_pd(acc+4*c,a);} }
+#ifdef __AVX512F__
             else { __m512d v=_mm512_set1_pd(1.0000001); for (int c=0;c<chain;c++){ __m512d a=_mm512_loadu_pd(acc+8*c); a=_mm512_add_pd(_mm512_mul_pd(a,v),_mm512_set1_pd(0.5)); _mm512_storeu_pd(acc+8*c,a);} }
+#else
+            /* width=3 configs are skipped by the driver on non-AVX512 machines;
+               this fallback only keeps the translation unit compilable. */
+            else { __m256d v=_mm256_set1_pd(1.0000001); for (int c=0;c<chain;c++){ __m256d a=_mm256_loadu_pd(acc+4*c); a=_mm256_add_pd(_mm256_mul_pd(a,v),_mm256_set1_pd(0.5)); _mm256_storeu_pd(acc+4*c,a);} }
+#endif
         }
         for (int i=0;i<16;i++) s += (uint64_t)acc[i];
     } else if (mode==1){ /* energy fp mix */
