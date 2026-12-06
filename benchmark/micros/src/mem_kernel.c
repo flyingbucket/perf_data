@@ -12,7 +12,7 @@ static const uint64_t WS[8] = {4096,32768,262144,1048576,4194304,16777216,671088
 #define BUF (268435456ull/8)
 static uint64_t b[BUF];
 static uint64_t upd[BUF];
-static double d[BUF/4];
+static double d[BUF];
 int main(int argc, char **argv){
     uint64_t loops = strtoull(argv[1],0,10);
     int mode = atoi(argv[2]), k1 = atoi(argv[3]), k2 = atoi(argv[4]), k3 = argc>5?atoi(argv[5]):0;
@@ -51,7 +51,7 @@ int main(int argc, char **argv){
         }
         s = (uint64_t)acc;
     } else if (mode==3){ /* stencil */
-        int D = (int[]){64,128,256,384}[k1&3];
+        int D = (int[]){64,128,192,256}[k1&3];
         uint64_t nn = (uint64_t)D*D*D;
         for (uint64_t i=0;i<nn;i++) d[i]=1.0;
         double acc=0;

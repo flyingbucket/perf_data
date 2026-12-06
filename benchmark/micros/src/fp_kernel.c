@@ -8,7 +8,7 @@ static uint64_t rs = 3131313131313131ull;
 static uint64_t xr(void){ rs^=rs<<13; rs^=rs>>7; rs^=rs<<17; return rs; }
 static volatile uint64_t sink;
 static const uint64_t WS[6] = {65536,524288,4194304,16777216,67108864,268435456};
-static double x[8388608], y[8388608], z[8388608], e[8388608];
+static double x[33554432], y[33554432], z[33554432], e[33554432];
 static uint8_t f1[67108864], f2[67108864], fd[67108864];
 static uint32_t cost[16777216];
 int main(int argc, char **argv){
@@ -17,7 +17,7 @@ int main(int argc, char **argv){
     uint64_t s=0;
     if (mode==0){ /* fma width x ILP chain */
         int chain = (int[]){1,4,16}[k2%3];
-        double acc[16]; for (int i=0;i<16;i++) acc[i]=1.0+i;
+        double acc[128]; for (int i=0;i<128;i++) acc[i]=1.0+i;
         for (uint64_t i=0;i<loops;i++){
             if (k1==0){ for (int c=0;c<chain;c++) acc[c] = acc[c]*1.0000001 + 0.5; }
             else if (k1==1){ __m128d v=_mm_set1_pd(1.0000001); for (int c=0;c<chain;c++){ __m128d a=_mm_loadu_pd(acc+2*c); a=_mm_add_pd(_mm_mul_pd(a,v),_mm_set1_pd(0.5)); _mm_storeu_pd(acc+2*c,a);} }
@@ -30,7 +30,7 @@ int main(int argc, char **argv){
             else { __m256d v=_mm256_set1_pd(1.0000001); for (int c=0;c<chain;c++){ __m256d a=_mm256_loadu_pd(acc+8*c); a=_mm256_add_pd(_mm256_mul_pd(a,v),_mm256_set1_pd(0.5)); _mm256_storeu_pd(acc+8*c,a); __m256d b=_mm256_loadu_pd(acc+8*c+4); b=_mm256_add_pd(_mm256_mul_pd(b,v),_mm256_set1_pd(0.5)); _mm256_storeu_pd(acc+8*c+4,b);} }
 #endif
         }
-        for (int i=0;i<16;i++) s += (uint64_t)acc[i];
+        for (int i=0;i<128;i++) s += (uint64_t)acc[i];
     } else if (mode==1){ /* energy fp mix */
         uint64_t n = WS[k1%6]/8;
         for (uint64_t i=0;i<n;i++){ x[i]=1.0+i*1e-6; y[i]=2.0; z[i]=3.0; }
