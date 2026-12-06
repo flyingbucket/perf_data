@@ -125,7 +125,7 @@ def main() -> None:
     ap.add_argument("--machine", default="magi_desktop")
     ap.add_argument("--only", default=None)
     ap.add_argument("--limit", type=int, default=None)
-    ap.add_argument("--workers", type=int, default=2)
+    ap.add_argument("--workers", type=int, default=None, help="concurrent configs; default fills the core pool (pool//3 + 1)")
     ap.add_argument("--full", action="store_true", help="collect all big-aligned groups, not just core channel groups")
     args = ap.parse_args()
     cfgs = json.loads((MICRO / "configs.json").read_text())
@@ -207,7 +207,8 @@ def main() -> None:
             "groups_existing": sorted(collected),
         }
 
-    with ThreadPoolExecutor(max_workers=args.workers) as ex:
+    workers = args.workers or max(2, len(_profile_affinity(args.machine, cfgs[0]["profile"])) // 3 + 1)
+    with ThreadPoolExecutor(max_workers=workers) as ex:
         results = list(ex.map(one, enumerate(cfgs)))
     report = {"machine": args.machine, "phase": "full" if args.full else "core", "configs": len(cfgs), "skipped": skipped, "results": results}
     (MICRO / f"collection_report_{args.machine}.json").write_text(json.dumps(report, indent=1))
