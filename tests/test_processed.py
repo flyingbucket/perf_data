@@ -4,9 +4,17 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import polars as pl
 import pytest
 
-from perf_data.processed import ProcessedError, scan_raw, select_latest
+from perf_data.processed import (
+    ProcessedError,
+    pairing_table,
+    process_raw,
+    scan_raw,
+    select_latest,
+    write_group_parquet,
+)
 
 STAT_HEADER = (
     "timestamp_mono_ns,event,value,unit,enabled_ns,running_ns,enabled_pct\n"
@@ -91,3 +99,78 @@ def test_select_rejects_mixed_configs(tmp_path):
     make_run(raw, "m1", "505.mcf_r", "ref", "r2", "base", config="cfg_b")
     with pytest.raises(ProcessedError):
         select_latest(scan_raw(raw).runs)
+
+
+def test_parquet_verbatim_and_columns(tmp_path):
+    raw = tmp_path / "raw"
+    make_run(raw, "m1", "505.mcf_r", "ref", "r1", "base")
+    selected = select_latest(scan_raw(raw).runs)
+    out = tmp_path / "out" / "m1" / "505.mcf_r_ref.parquet"
+    n = write_group_parquet(list(selected.values())[0], out)
+    df = pl.read_parquet(out)
+    assert n == 2
+    assert df.columns == [
+        "machine", "spec_config", "benchmark", "size", "run_id",
+        "event_group", "timestamp_mono_ns", "event", "value", "unit",
+        "enabled_ns", "running_ns", "enabled_pct",
+    ]
+    assert df["event"].to_list() == [
+        "cpu_core/cycles/u", "cpu_core/instructions/u",
+    ]
+    assert df["value"].to_list() == [100, None]
+    assert df["machine"].unique().to_list() == ["m1"]
+
+
+def test_pairing_table_flags_gaps(tmp_path):
+    raw = tmp_path / "raw"
+    make_run(raw, "m1", "505.mcf_r", "ref", "r1", "base")
+    make_run(raw, "m1", "505.mcf_r", "test", "r2", "base")
+    make_run(raw, "m2", "505.mcf_r", "ref", "r3", "base")
+    make_run(raw, "m2", "523.xalancbmk_r", "ref", "r4", "base", meta=False)
+    result = scan_raw(raw)
+    selected = select_latest(result.runs)
+    table = pairing_table(selected, result.pending, result.benchmarks,
+                          {"m1", "m2"})
+    row = table.filter(
+        (pl.col("benchmark") == "505.mcf_r") & (pl.col("machine") == "m2")
+    ).to_dicts()[0]
+    assert row["ref_groups"] == 1 and row["test_groups"] == 0
+    assert row["paired"] is False
+    row523 = table.filter(
+        (pl.col("benchmark") == "523.xalancbmk_r")
+        & (pl.col("machine") == "m2")
+    ).to_dicts()[0]
+    assert row523["ref_pending"] == 1
+
+
+def test_v1_stat_csv_core_columns(tmp_path):
+    raw = tmp_path / "raw"
+    run = make_run(raw, "m1", "505.mcf_r", "ref", "r1", "base")
+    (run / "stat.csv").write_text(
+        "schema_version,run_id,timestamp_mono_ns,event,value,unit,"
+        "cpu,pid,tid,enabled_ns,running_ns,enabled_pct\n"
+        "1,r1,1000,cycles,100,,0,1,1,1000,1000,100.00\n"
+    )
+    selected = select_latest(scan_raw(raw).runs)
+    out = tmp_path / "o.parquet"
+    write_group_parquet(list(selected.values())[0], out)
+    df = pl.read_parquet(out)
+    assert df["event"].to_list() == ["cycles"]
+    assert df["value"].to_list() == [100]
+
+
+def test_process_raw_idempotent_and_cleans_stale(tmp_path):
+    raw = tmp_path / "raw"
+    make_run(raw, "m1", "505.mcf_r", "ref", "r1", "base")
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "raw").symlink_to(raw)
+    out1 = process_raw(tmp_path)
+    assert (out1 / "m1" / "505.mcf_r_ref.parquet").is_file()
+    assert (out1 / "pairing.csv").is_file()
+    first = (out1 / "m1" / "505.mcf_r_ref.parquet").read_bytes()
+    process_raw(tmp_path)
+    assert (out1 / "m1" / "505.mcf_r_ref.parquet").read_bytes() == first
+    import shutil
+    shutil.rmtree(raw / "m1" / "gcc16_native_base" / "505.mcf_r")
+    process_raw(tmp_path)
+    assert not (out1 / "m1" / "505.mcf_r_ref.parquet").exists()

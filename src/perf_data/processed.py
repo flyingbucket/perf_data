@@ -11,6 +11,11 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import polars as pl
+
+from .config import repo_root
+from .stat import CSV_HEADER, read_stat_csv
+
 EXCLUDED_BENCHMARKS = {"605.mcf_s"}
 
 GroupKey = tuple[str, str, str, str]
@@ -113,3 +118,134 @@ def select_latest(runs: list[RunRecord]) -> dict[GroupKey, list[RunRecord]]:
         key: sorted(by_group.values(), key=lambda r: r.event_group)
         for key, by_group in sorted(groups.items())
     }
+
+
+ID_COLUMNS = [
+    "machine", "spec_config", "benchmark", "size", "run_id", "event_group",
+]
+PAIRING_COLUMNS = [
+    "benchmark", "machine",
+    "ref_groups", "test_groups", "ref_pending", "test_pending", "paired",
+]
+
+
+def write_group_parquet(records: list[RunRecord], out_path: Path) -> int:
+    """Write one dataset group (machine/config/bench/size) to a parquet file.
+
+    stat.csv values are preserved verbatim; only identity columns are added.
+    Returns the number of rows written.
+    """
+
+    frames: list[pl.DataFrame] = []
+    for record in records:
+        rows = read_stat_csv(record.run_dir / "stat.csv")
+        data = {col: [getattr(r, col) for r in rows] for col in CSV_HEADER}
+        for name, value in zip(
+            ID_COLUMNS,
+            [record.machine, record.spec_config, record.benchmark,
+             record.size, record.run_id, record.event_group],
+        ):
+            data[name] = [value] * len(rows)
+        frames.append(pl.DataFrame(data))
+    combined = pl.concat(frames, how="vertical")
+    combined = (
+        combined.select(ID_COLUMNS + list(CSV_HEADER))
+        .sort(["run_id", "timestamp_mono_ns", "event"])
+    )
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    combined.write_parquet(out_path, compression="zstd")
+    return combined.height
+
+
+def pairing_table(
+    selected: dict[GroupKey, list[RunRecord]],
+    pending: dict[tuple[str, str, str], int],
+    benchmarks: set[str],
+    machines: set[str],
+) -> pl.DataFrame:
+    """ref/test pairing per benchmark and machine.
+
+    Groups count distinct event groups after dedup; pending counts runs that
+    are not yet usable (missing meta or stat). A benchmark is paired when both
+    sizes have at least one run.
+    """
+
+    by_triple: dict[tuple[str, str, str], list[RunRecord]] = {}
+    for key, records in selected.items():
+        machine, _config, bench, size = key
+        by_triple.setdefault((machine, bench, size), []).extend(records)
+
+    rows: list[dict[str, object]] = []
+    for bench in sorted(benchmarks):
+        for machine in sorted(machines):
+            ref = {r.event_group for r in by_triple.get((machine, bench, "ref"), [])}
+            test = {r.event_group for r in by_triple.get((machine, bench, "test"), [])}
+            rows.append({
+                "benchmark": bench,
+                "machine": machine,
+                "ref_groups": len(ref),
+                "test_groups": len(test),
+                "ref_pending": pending.get((machine, bench, "ref"), 0),
+                "test_pending": pending.get((machine, bench, "test"), 0),
+                "paired": bool(ref) and bool(test),
+            })
+    return pl.DataFrame(
+        rows,
+        schema={
+            "benchmark": pl.Utf8, "machine": pl.Utf8,
+            "ref_groups": pl.Int64, "test_groups": pl.Int64,
+            "ref_pending": pl.Int64, "test_pending": pl.Int64,
+            "paired": pl.Boolean,
+        },
+    )
+
+
+def process_raw(root: Path) -> Path:
+    """Organize root/data/raw into root/data/processed and return the latter."""
+
+    raw_root = root / "data" / "raw"
+    processed_root = root / "data" / "processed"
+    result = scan_raw(raw_root)
+    selected = select_latest(result.runs)
+    machines = {r.machine for r in result.runs}
+    machines |= {key[0] for key in result.pending}
+
+    expected: dict[str, set[str]] = {}
+    for key, records in selected.items():
+        machine, _config, bench, size = key
+        out_path = processed_root / machine / f"{bench}_{size}.parquet"
+        write_group_parquet(records, out_path)
+        expected.setdefault(machine, set()).add(out_path.name)
+
+    for machine_dir in processed_root.glob("*"):
+        if not machine_dir.is_dir():
+            continue
+        keep = expected.get(machine_dir.name, set())
+        for stale in machine_dir.glob("*.parquet"):
+            if stale.name not in keep:
+                stale.unlink()
+
+    table = pairing_table(selected, result.pending, result.benchmarks, machines)
+    table.write_csv(processed_root / "pairing.csv")
+    _print_report(table, machines)
+    return processed_root
+
+
+def _print_report(table: pl.DataFrame, machines: set[str]) -> None:
+    total = table.height
+    complete = table.filter(pl.col("paired")).height
+    print(f"pairing: {complete}/{total} benchmark-machine pairs complete")
+    for machine in sorted(machines):
+        subset = table.filter(pl.col("machine") == machine)
+        unpaired = (
+            subset.filter(~pl.col("paired"))
+            .select("benchmark").to_series().to_list()
+        )
+        print(f"  {machine}: {subset.filter(pl.col('paired')).height}/"
+              f"{subset.height} paired; unpaired: {unpaired}")
+    print(table)
+
+
+def main() -> int:
+    process_raw(repo_root())
+    return 0
