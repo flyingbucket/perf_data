@@ -36,11 +36,12 @@ int main(int argc, char **argv){
     uint64_t mean_slice = budget / (uint64_t)nseg;
     FILE *f = fopen("composition.json", "w");
     fprintf(f, "{\"seed\":%llu,\"budget_ms\":%llu,\"segments\":[", (unsigned long long)seed, (unsigned long long)budget);
-    uint64_t total = 0;
-    for (int seg=0; (seg<nseg || total<budget) && seg<64; seg++){
+    uint64_t total = 0, planned = 0;
+    for (int seg=0; seg<nseg; seg++){
         int fn = (int)(sk_xr()%13);
-        uint64_t slice = mean_slice * (50 + sk_xr()%101) / 100;
+        uint64_t slice = (seg == nseg-1) ? (budget - planned) : mean_slice * (50 + sk_xr()%101) / 100;
         if (slice < 50) slice = 50;
+        planned += slice;
         if (total + slice > budget) slice = budget - total;
         int pa = (int)(sk_xr()%8), pb = (int)(sk_xr()%4), pc = (int)(sk_xr()%2);
         uint64_t iters = 0, init_ms = 0;
