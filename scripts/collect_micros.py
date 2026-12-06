@@ -42,13 +42,17 @@ def probe_loops(file: str, mode: int) -> int:
 
 def compile_kernels(files: list[str]) -> dict[str, Path]:
     bins = {}
+    (MICRO / "bin").mkdir(parents=True, exist_ok=True)
     for f in files:
         out = MICRO / "bin" / f
-        subprocess.run(
-            ["gcc", "-O2", "-march=native", "-o", str(out), str(MICRO / "src" / f"{f}.c"), "-lm"],
-            check=True,
-            capture_output=True,
-        )
+        try:
+            subprocess.run(
+                ["gcc", "-O2", "-march=native", "-o", str(out), str(MICRO / "src" / f"{f}.c"), "-lm"],
+                check=True,
+                capture_output=True,
+            )
+        except subprocess.CalledProcessError as e:
+            raise RuntimeError(f"gcc failed for {f}: {e.stderr.decode()[-2000:]}") from e
         bins[f] = out
     return bins
 
