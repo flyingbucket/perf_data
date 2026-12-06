@@ -54,6 +54,7 @@ def compile_kernels(files: list[str]) -> dict[str, Path]:
         except subprocess.CalledProcessError as e:
             raise RuntimeError(f"gcc failed for {f}: {e.stderr.decode()[-2000:]}") from e
         bins[f] = out
+        print(f"compiled {f} -> {out}", flush=True)
     return bins
 
 
