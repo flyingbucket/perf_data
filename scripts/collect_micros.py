@@ -26,6 +26,12 @@ PROBE_PASS_MODES = {("mem_kernel", 2), ("mem_kernel", 3), ("fp_kernel", 2), ("ph
 PROBE_ROOT_MODES = {("branch_kernel", 2)}
 
 
+def _profile_affinity(machine: str, profile: str) -> list[int]:
+    import tomllib
+    with open(ROOT / "machines" / machine / "profiles" / f"{profile}.toml", "rb") as f:
+        return tomllib.load(f)["run"]["affinity"]
+
+
 def probe_loops(file: str, mode: int) -> int:
     if (file, mode) in PROBE_PASS_MODES:
         return 20
@@ -88,8 +94,8 @@ def main() -> None:
             config="micro_o2_native",
             bench=c["family"].replace("_r", f"_cfg{i:03d}_r"),
             repeats=1,
-            groups=["base", "cache", "tlb"],
-            affinity=[0, 1, 2, 3, 4, 5],
+            groups=None,
+            affinity=_profile_affinity(args.machine, c["profile"]),
             skip_correctness=True,
             keep_going=True,
             root=ROOT,
@@ -111,7 +117,7 @@ def main() -> None:
     with ThreadPoolExecutor(max_workers=args.workers) as ex:
         results = list(ex.map(one, enumerate(cfgs)))
     report = {"machine": args.machine, "configs": len(cfgs), "results": results}
-    (MICRO / "collection_report.json").write_text(json.dumps(report, indent=1))
+    (MICRO / f"collection_report_{args.machine}.json").write_text(json.dumps(report, indent=1))
     nv = sum(r["gate"] == "valid" for r in results)
     print(f"collected {len(results)} configs, {nv} pass duration+validity gate")
     for r in results:
