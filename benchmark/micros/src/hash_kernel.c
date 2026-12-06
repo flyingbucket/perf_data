@@ -1,6 +1,7 @@
 /* hash-probe family: tt / sv. argv: loops mode ws_idx k2 k3.
    SPEC seeds: search.cpp:441,475 (ProbeTT/StoreTT), perl hv.c/sv.c. */
 #include <stdint.h>
+#include <stdlib.h>
 static uint64_t rs = 9999999999999999ull;
 static uint64_t xr(void){ rs^=rs<<13; rs^=rs>>7; rs^=rs<<17; return rs; }
 static volatile uint64_t sink;
