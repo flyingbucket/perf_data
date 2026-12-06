@@ -181,6 +181,19 @@ def main() -> None:
         sums = collect_commands(opts, [cmd])
         durs = [s.duration_s for s in sums]
         ok = bool(sums) and all(s.status == "valid" for s in sums) and all(5.0 <= d <= 60.0 for d in durs)
+        if not ok and durs and max(durs) > 60.0:
+            # feedback calibration: rescale loops by measured wall time, retry once
+            loops = max(1000, int(loops * 20.0 / max(durs)))
+            for rd in list((ROOT / "data" / "raw" / args.machine / "micro_o2_native" / bench / "micro").glob("*")):
+                shutil.rmtree(rd, ignore_errors=True)
+            cmd = SpecCommand(
+                argv=[str(bins[c["file"]]), str(loops), str(c["mode"]), *[str(k) for k in c["knobs"]]],
+                cwd=wd,
+                raw=" ".join([c["file"], str(loops), str(c["mode"]), *map(str, c["knobs"])]),
+            )
+            sums = collect_commands(opts, [cmd])
+            durs = [s.duration_s for s in sums]
+            ok = bool(sums) and all(s.status == "valid" for s in sums) and all(5.0 <= d <= 60.0 for d in durs)
         return {
             "idx": i,
             "family": c["family"],
