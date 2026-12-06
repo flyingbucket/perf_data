@@ -10,7 +10,7 @@ threads = 1
 [run]
 size = "micro"
 tune = "base"
-affinity = [0, 1, 2, 3, 4, 5]
+affinity = [0, 2, 4, 6]
 repeats = 1
 timeout_s = 120
 

@@ -53,8 +53,8 @@ def compile_kernels(files: list[str]) -> dict[str, Path]:
     return bins
 
 
-def calibrate(bin_path: Path, mode: int, knobs: list[int], probe: int) -> int:
-    argv = [str(bin_path), str(probe), str(mode), *[str(k) for k in knobs]]
+def calibrate(bin_path: Path, mode: int, knobs: list[int], probe: int, core: int) -> int:
+    argv = ["taskset", "-c", str(core), str(bin_path), str(probe), str(mode), *[str(k) for k in knobs]]
     t0 = time.perf_counter()
     subprocess.run(argv, check=True, capture_output=True, cwd=MICRO / "work")
     dt = time.perf_counter() - t0
@@ -75,12 +75,15 @@ def main() -> None:
         cfgs = [c for c in cfgs if args.only in c["family"]]
     if args.limit:
         cfgs = cfgs[: args.limit]
+    has512 = "avx512f" in Path("/proc/cpuinfo").read_text()
+    skipped = [c for c in cfgs if not has512 and c["file"] == "fp_kernel" and c["mode"] == 0 and c["knobs"][0] == 3]
+    cfgs = [c for c in cfgs if c not in skipped]
     bins = compile_kernels(sorted({c["file"] for c in cfgs}))
     (MICRO / "work").mkdir(parents=True, exist_ok=True)
 
     def one(i_c: tuple[int, dict]) -> dict:
         i, c = i_c
-        loops = calibrate(bins[c["file"]], c["mode"], c["knobs"], probe_loops(c["file"], c["mode"]))
+        loops = calibrate(bins[c["file"]], c["mode"], c["knobs"], probe_loops(c["file"], c["mode"]), _profile_affinity(args.machine, c["profile"])[0])
         wd = MICRO / "work" / c["family"] / f"cfg{i:03d}"
         wd.mkdir(parents=True, exist_ok=True)
         cmd = SpecCommand(
@@ -116,7 +119,7 @@ def main() -> None:
 
     with ThreadPoolExecutor(max_workers=args.workers) as ex:
         results = list(ex.map(one, enumerate(cfgs)))
-    report = {"machine": args.machine, "configs": len(cfgs), "results": results}
+    report = {"machine": args.machine, "configs": len(cfgs), "skipped": skipped, "results": results}
     (MICRO / f"collection_report_{args.machine}.json").write_text(json.dumps(report, indent=1))
     nv = sum(r["gate"] == "valid" for r in results)
     print(f"collected {len(results)} configs, {nv} pass duration+validity gate")
