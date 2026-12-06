@@ -26,24 +26,53 @@ static uint64_t now_ms(void){
     return (uint64_t)t.tv_sec*1000ull + t.tv_nsec/1000000;
 }
 
+/* Plan RNG is separate from the kernel RNG. The kernel bodies call sk_xr()
+   a number of times that depends on measured wall time, so a shared stream
+   would make later segments differ between these two machines. Generating
+   the whole plan up front keeps fn/params/slice identical per seed. */
+static uint64_t plan_state;
+static uint64_t plan_xr(void){
+    plan_state ^= plan_state << 13;
+    plan_state ^= plan_state >> 7;
+    plan_state ^= plan_state << 17;
+    return plan_state;
+}
+
+#define MAX_SEG 64
+
 int main(int argc, char **argv){
     uint64_t budget = strtoull(argv[1], 0, 10);
     uint64_t seed = strtoull(argv[2], 0, 10);
     sk_seed(seed);
+    plan_state = seed * 0x9E3779B97F4A7C15ull + 0x1234567ull;
     for (int i=0;i<128;i++) ACC[i] = 1.0+i;
     uint64_t p=0, k=12345, s=0;
-    int nseg = 2 + (int)(sk_xr()%5);
+    int nseg = 2 + (int)(plan_xr()%5);
     uint64_t mean_slice = budget / (uint64_t)nseg;
+    int pfn[MAX_SEG], ppa[MAX_SEG], ppb[MAX_SEG], ppc[MAX_SEG];
+    uint64_t pslice[MAX_SEG];
+    uint64_t planned = 0;
+    for (int seg=0; seg<nseg; seg++){
+        pfn[seg] = (int)(plan_xr()%13);
+        pslice[seg] = (seg == nseg-1) ? (budget - planned)
+                                      : mean_slice * (50 + plan_xr()%101) / 100;
+        if (pslice[seg] < 50) pslice[seg] = 50;
+        planned += pslice[seg];
+        ppa[seg] = (int)(plan_xr()%8);
+        ppb[seg] = (int)(plan_xr()%4);
+        ppc[seg] = (int)(plan_xr()%2);
+    }
     FILE *f = fopen("composition.json", "w");
     fprintf(f, "{\"seed\":%llu,\"budget_ms\":%llu,\"segments\":[", (unsigned long long)seed, (unsigned long long)budget);
-    uint64_t total = 0, planned = 0;
+    uint64_t total = 0;
     for (int seg=0; seg<nseg; seg++){
-        int fn = (int)(sk_xr()%13);
-        uint64_t slice = (seg == nseg-1) ? (budget - planned) : mean_slice * (50 + sk_xr()%101) / 100;
-        if (slice < 50) slice = 50;
-        planned += slice;
+        int fn = pfn[seg];
+        uint64_t slice = pslice[seg];
         if (total + slice > budget) slice = budget - total;
-        int pa = (int)(sk_xr()%8), pb = (int)(sk_xr()%4), pc = (int)(sk_xr()%2);
+        int pa = ppa[seg], pb = ppb[seg], pc = ppc[seg];
+        /* deterministic per-segment seed: init structures do not depend on
+           how many iterations earlier segments managed to run */
+        sk_seed(seed * 131ull + (uint64_t)seg + 1ull);
         uint64_t iters = 0, init_ms = 0;
         uint64_t t0 = now_ms();
         uint64_t n=0, m=0; int Dd=0;

@@ -31,6 +31,19 @@ def test_composition_fills_budget_and_seed_reproducible(tmp_path):
     assert all(s["ms"] > 0 for s in a["segments"])
 
 
+def test_plan_independent_of_budget(tmp_path):
+    """fn/params must not depend on how much wall time segments got.
+
+    The kernel RNG advances every iteration, so a shared stream made the
+    sequence differ between machines of different speed. Plan is generated
+    before execution from its own stream."""
+    a = _run(tmp_path, 1000, 11)
+    b = _run(tmp_path, 2500, 11)
+    assert [(s["fn"], s["params"]) for s in a["segments"]] == [
+        (s["fn"], s["params"]) for s in b["segments"]
+    ]
+
+
 def test_different_seed_different_sequence(tmp_path):
     a = _run(tmp_path, 1500, 7)
     c = _run(tmp_path, 1500, 8)
