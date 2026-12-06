@@ -164,7 +164,14 @@ def main() -> None:
             if g in missing:
                 shutil.rmtree(rd, ignore_errors=True)
         my_cores = [pool[i % len(pool)]]
-        loops = 20000 if args.hybrid else calibrate(bins[c["file"]], c["mode"], c["knobs"], probe_loops(c["file"], c["mode"]), my_cores)
+        if args.hybrid:
+            loops = 20000
+        elif c["file"] == "phase_kernel":
+            # time-budgeted kernel: loops = switches, each switch = period ms
+            period = (50, 200, 1000)[c["knobs"][1] % 3] if c["mode"] == 1 else (1, 10, 100, 1000)[c["knobs"][0] % 4]
+            loops = max(1, 20000 // period)
+        else:
+            loops = calibrate(bins[c["file"]], c["mode"], c["knobs"], probe_loops(c["file"], c["mode"]), my_cores)
         wd = MICRO / "work" / c["family"] / f"cfg{i:03d}"
         wd.mkdir(parents=True, exist_ok=True)
         cmd = SpecCommand(
