@@ -29,6 +29,9 @@ PROBE_ROOT_MODES = {("branch_kernel", 2)}
 
 
 BIG_PROFILE = {"magi_desktop": "rate_single_ref", "magi_tp": "rate_single_ref_generic_p"}
+# phase 1 (default): only the groups carrying the model's 7 aligned channels.
+# phase 2 (--full): every group of the big-aligned profile, incrementally.
+CORE_GROUPS = {"magi_desktop": ["base", "cache", "tlb"], "magi_tp": ["base", "cache_l1", "tlb_load"]}
 
 
 def _profile_groups(machine: str, profile: str) -> list[str]:
@@ -110,6 +113,7 @@ def main() -> None:
     ap.add_argument("--only", default=None)
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--workers", type=int, default=2)
+    ap.add_argument("--full", action="store_true", help="collect all big-aligned groups, not just core channel groups")
     args = ap.parse_args()
     cfgs = json.loads((MICRO / "configs.json").read_text())
     if args.only:
@@ -117,17 +121,18 @@ def main() -> None:
     if args.limit:
         cfgs = cfgs[: args.limit]
     skipped = []  # width=3 double-pumps 256-bit on non-AVX512 machines
-    for prof in sorted({c["profile"] for c in cfgs}):
-        mg, bg = _profile_groups(args.machine, prof), _profile_groups(args.machine, BIG_PROFILE[args.machine])
-        if mg != bg:
-            raise SystemExit(f"profile {prof} groups {mg} != big profile groups {bg}; strict alignment required")
+    if args.full:
+        for prof in sorted({c["profile"] for c in cfgs}):
+            mg, bg = _profile_groups(args.machine, prof), _profile_groups(args.machine, BIG_PROFILE[args.machine])
+            if mg != bg:
+                raise SystemExit(f"profile {prof} groups {mg} != big profile groups {bg}; strict alignment required")
     bins = compile_kernels(sorted({c["file"] for c in cfgs}))
     (MICRO / "work").mkdir(parents=True, exist_ok=True)
 
     def one(i_c: tuple[int, dict]) -> dict:
         i, c = i_c
         bench = c["family"][:-2] + f"_cfg{i:03d}_r"
-        want = _profile_groups(args.machine, c["profile"])
+        want = _profile_groups(args.machine, c["profile"]) if args.full else CORE_GROUPS[args.machine]
         collected, invalid_dirs = _existing_runs(args.machine, bench)
         missing = [g for g in want if g not in collected]
         if not missing:
@@ -178,7 +183,7 @@ def main() -> None:
 
     with ThreadPoolExecutor(max_workers=args.workers) as ex:
         results = list(ex.map(one, enumerate(cfgs)))
-    report = {"machine": args.machine, "configs": len(cfgs), "skipped": skipped, "results": results}
+    report = {"machine": args.machine, "phase": "full" if args.full else "core", "configs": len(cfgs), "skipped": skipped, "results": results}
     (MICRO / f"collection_report_{args.machine}.json").write_text(json.dumps(report, indent=1))
     nv = sum(r["gate"] == "valid" for r in results)
     print(f"collected {len(results)} configs, {nv} pass duration+validity gate")
