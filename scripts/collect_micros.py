@@ -1,0 +1,123 @@
+"""Collect the microbenchmark grid through the standard perf_data network.
+
+Compiles each kernel once, calibrates loop counts to a ~20 s wall target,
+then submits every config via collect_commands (same event groups, profile
+schema, validation, slot scheduling, repeats, meta and indexing as big
+SPEC collection). Duration gate 5-60 s is applied here, post collection.
+
+Usage: uv run python scripts/collect_micros.py --machine magi_desktop [--only substr] [--limit N]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from perf_data.collect import CollectOptions, collect_commands
+from perf_data.config import repo_root
+from perf_data.spec import SpecCommand
+
+ROOT = repo_root()
+MICRO = ROOT / "benchmark" / "micros"
+PROBE_PASS_MODES = {("mem_kernel", 2), ("mem_kernel", 3), ("fp_kernel", 2), ("phase_kernel", 0), ("phase_kernel", 1)}
+PROBE_ROOT_MODES = {("branch_kernel", 2)}
+
+
+def probe_loops(file: str, mode: int) -> int:
+    if (file, mode) in PROBE_PASS_MODES:
+        return 20
+    if (file, mode) in PROBE_ROOT_MODES:
+        return 200
+    return 1_000_000
+
+
+def compile_kernels(files: list[str]) -> dict[str, Path]:
+    bins = {}
+    for f in files:
+        out = MICRO / "bin" / f
+        subprocess.run(
+            ["gcc", "-O2", "-march=native", "-o", str(out), str(MICRO / "src" / f"{f}.c"), "-lm"],
+            check=True,
+            capture_output=True,
+        )
+        bins[f] = out
+    return bins
+
+
+def calibrate(bin_path: Path, mode: int, knobs: list[int], probe: int) -> int:
+    argv = [str(bin_path), str(probe), str(mode), *[str(k) for k in knobs]]
+    t0 = time.perf_counter()
+    subprocess.run(argv, check=True, capture_output=True, cwd=MICRO / "work")
+    dt = time.perf_counter() - t0
+    if dt < 0.02:
+        return 10_000_000_000
+    return max(1000, min(10_000_000_000, int(probe * 20.0 / dt)))
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--machine", default="magi_desktop")
+    ap.add_argument("--only", default=None)
+    ap.add_argument("--limit", type=int, default=None)
+    ap.add_argument("--workers", type=int, default=2)
+    args = ap.parse_args()
+    cfgs = json.loads((MICRO / "configs.json").read_text())
+    if args.only:
+        cfgs = [c for c in cfgs if args.only in c["family"]]
+    if args.limit:
+        cfgs = cfgs[: args.limit]
+    bins = compile_kernels(sorted({c["file"] for c in cfgs}))
+    (MICRO / "work").mkdir(parents=True, exist_ok=True)
+
+    def one(i_c: tuple[int, dict]) -> dict:
+        i, c = i_c
+        loops = calibrate(bins[c["file"]], c["mode"], c["knobs"], probe_loops(c["file"], c["mode"]))
+        wd = MICRO / "work" / c["family"] / f"cfg{i:03d}"
+        wd.mkdir(parents=True, exist_ok=True)
+        cmd = SpecCommand(
+            argv=[str(bins[c["file"]]), str(loops), str(c["mode"]), *[str(k) for k in c["knobs"]]],
+            cwd=wd,
+            raw=" ".join([c["file"], str(loops), str(c["mode"]), *map(str, c["knobs"])]),
+        )
+        opts = CollectOptions(
+            machine=args.machine,
+            profile=c["profile"],
+            config="micro_o2_native",
+            bench=c["family"],
+            repeats=1,
+            groups=["base", "cache", "tlb"],
+            affinity=[0, 1, 2, 3, 4, 5],
+            skip_correctness=True,
+            keep_going=True,
+            root=ROOT,
+        )
+        sums = collect_commands(opts, [cmd])
+        durs = [s.duration_s for s in sums]
+        ok = bool(sums) and all(s.status == "valid" for s in sums) and all(5.0 <= d <= 60.0 for d in durs)
+        return {
+            "idx": i,
+            "family": c["family"],
+            "knobs": c["knobs"],
+            "loops": loops,
+            "durations_s": durs,
+            "statuses": [s.status for s in sums],
+            "run_dirs": [str(s.run_dir) for s in sums],
+            "gate": "valid" if ok else "invalid",
+        }
+
+    with ThreadPoolExecutor(max_workers=args.workers) as ex:
+        results = list(ex.map(one, enumerate(cfgs)))
+    report = {"machine": args.machine, "configs": len(cfgs), "results": results}
+    (MICRO / "collection_report.json").write_text(json.dumps(report, indent=1))
+    nv = sum(r["gate"] == "valid" for r in results)
+    print(f"collected {len(results)} configs, {nv} pass duration+validity gate")
+    for r in results:
+        if r["gate"] != "valid":
+            print("INVALID", r["family"], r["knobs"], r["durations_s"], r["statuses"])
+
+
+if __name__ == "__main__":
+    main()

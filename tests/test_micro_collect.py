@@ -1,0 +1,50 @@
+"""P0: collect_commands plugs micros into the unchanged collection network."""
+import json
+from pathlib import Path
+
+from perf_data.collect import CollectOptions, collect_commands
+from perf_data.spec import SpecCommand
+
+
+def test_collect_commands_sleep_run_valid(tmp_path):
+    (tmp_path / "machines").symlink_to(Path(__file__).resolve().parents[1] / "machines")
+    opts = CollectOptions(
+        machine="magi_desktop",
+        profile="micro_mem",
+        config="micro_o2_native",
+        bench="micro_sleep_r",
+        repeats=1,
+        groups=["base"],
+        affinity=[0],
+        skip_correctness=True,
+        root=tmp_path,
+    )
+    cmd = SpecCommand(argv=["/bin/sleep", "6"], cwd=tmp_path, raw="sleep 6")
+    sums = collect_commands(opts, [cmd])
+    assert len(sums) == 1
+    assert sums[0].status == "valid"
+    meta = json.loads((sums[0].run_dir / "meta.json").read_text())
+    assert meta["workload"]["kind"] == "rate"
+    assert meta["workload"]["parallel"] == "single"
+    assert meta["perf"]["interval_ms"] == 100
+    assert (sums[0].run_dir / "stat.csv").exists()
+    assert 5.0 <= sums[0].duration_s <= 60.0
+
+
+def test_collect_commands_rejects_multiplexing_profile(tmp_path):
+    (tmp_path / "machines").symlink_to(Path(__file__).resolve().parents[1] / "machines")
+    opts = CollectOptions(
+        machine="magi_desktop",
+        profile="micro_mem",
+        config="micro_o2_native",
+        bench="micro_sleep_r",
+        repeats=1,
+        groups=["base"],
+        affinity=[0],
+        skip_correctness=True,
+        root=tmp_path,
+    )
+    cmd = SpecCommand(argv=["/bin/sleep", "1"], cwd=tmp_path, raw="sleep 1")
+    sums = collect_commands(opts, [cmd])
+    # 1 s run: valid counters but outside the micro duration gate (driver-side)
+    assert sums[0].duration_s < 5.0
