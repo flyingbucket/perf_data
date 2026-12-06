@@ -79,9 +79,7 @@ def main() -> None:
         cfgs = [c for c in cfgs if args.only in c["family"]]
     if args.limit:
         cfgs = cfgs[: args.limit]
-    has512 = "avx512f" in Path("/proc/cpuinfo").read_text()
-    skipped = [c for c in cfgs if not has512 and c["file"] == "fp_kernel" and c["mode"] == 0 and c["knobs"][0] == 3]
-    cfgs = [c for c in cfgs if c not in skipped]
+    skipped = []  # width=3 double-pumps 256-bit on non-AVX512 machines
     bins = compile_kernels(sorted({c["file"] for c in cfgs}))
     (MICRO / "work").mkdir(parents=True, exist_ok=True)
 

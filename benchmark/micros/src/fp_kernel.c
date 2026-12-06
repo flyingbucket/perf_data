@@ -25,9 +25,9 @@ int main(int argc, char **argv){
 #ifdef __AVX512F__
             else { __m512d v=_mm512_set1_pd(1.0000001); for (int c=0;c<chain;c++){ __m512d a=_mm512_loadu_pd(acc+8*c); a=_mm512_add_pd(_mm512_mul_pd(a,v),_mm512_set1_pd(0.5)); _mm512_storeu_pd(acc+8*c,a);} }
 #else
-            /* width=3 configs are skipped by the driver on non-AVX512 machines;
-               this fallback only keeps the translation unit compilable. */
-            else { __m256d v=_mm256_set1_pd(1.0000001); for (int c=0;c<chain;c++){ __m256d a=_mm256_loadu_pd(acc+4*c); a=_mm256_add_pd(_mm256_mul_pd(a,v),_mm256_set1_pd(0.5)); _mm256_storeu_pd(acc+4*c,a);} }
+            /* non-AVX512 machines double-pump 256-bit: same 8 doubles per chain
+               step as the 512-bit path, different instruction realization. */
+            else { __m256d v=_mm256_set1_pd(1.0000001); for (int c=0;c<chain;c++){ __m256d a=_mm256_loadu_pd(acc+8*c); a=_mm256_add_pd(_mm256_mul_pd(a,v),_mm256_set1_pd(0.5)); _mm256_storeu_pd(acc+8*c,a); __m256d b=_mm256_loadu_pd(acc+8*c+4); b=_mm256_add_pd(_mm256_mul_pd(b,v),_mm256_set1_pd(0.5)); _mm256_storeu_pd(acc+8*c+4,b);} }
 #endif
         }
         for (int i=0;i<16;i++) s += (uint64_t)acc[i];
