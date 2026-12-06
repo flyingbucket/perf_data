@@ -69,6 +69,8 @@ def scan_raw(raw_root: Path) -> ScanResult:
             continue
         if meta.get("status") != "valid":
             continue
+        if meta.get("workload", {}).get("parallel") != "single":
+            continue
         result.runs.append(
             RunRecord(
                 machine=machine,

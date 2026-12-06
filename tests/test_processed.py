@@ -38,6 +38,7 @@ def make_run(
     meta: bool = True,
     stat: bool = True,
     config: str = "gcc16_native_base",
+    parallel: str = "single",
 ) -> Path:
     run_dir = raw / machine / config / bench / size / run_id
     run_dir.mkdir(parents=True)
@@ -47,6 +48,7 @@ def make_run(
             "status": status,
             "perf": {"event_group": group},
             "timing": {"start_utc": start},
+            "workload": {"kind": "rate", "parallel": parallel},
         }))
     if stat:
         (run_dir / "stat.csv").write_text(STAT_HEADER + STAT_ROWS)
@@ -72,6 +74,14 @@ def test_scan_excludes_605(tmp_path):
     result = scan_raw(raw)
     assert result.runs == []
     assert "605.mcf_s" not in result.benchmarks
+
+
+def test_scan_excludes_multi_workloads(tmp_path):
+    raw = tmp_path / "raw"
+    make_run(raw, "m1", "505.mcf_r", "ref", "r_single", "base", parallel="single")
+    make_run(raw, "m1", "505.mcf_r", "ref", "r_multi", "base", parallel="multi")
+    result = scan_raw(raw)
+    assert [r.run_id for r in result.runs] == ["r_single"]
 
 
 def test_select_keeps_latest_per_group(tmp_path):
