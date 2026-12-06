@@ -15,7 +15,7 @@ repeats = 1
 timeout_s = 120
 
 [perf]
-groups = ["base", "cache_l1", "tlb_load"]
+groups = ["base", "tlb_load", "tlb_walk", "cache_l1", "cache_llc", "branch_inst", "branch_miss", "stall_cycles", "stall_resource", "l2_demand", "l2_miss", "memory_inst", "memory_level", "frontend_stalls", "frontend_uops", "fp_scalar", "fp_128b", "fp_256b", "system"]
 interval_ms = 100
 
 [validation]

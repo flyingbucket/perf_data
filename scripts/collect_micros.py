@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -24,6 +25,35 @@ ROOT = repo_root()
 MICRO = ROOT / "benchmark" / "micros"
 PROBE_PASS_MODES = {("mem_kernel", 2), ("mem_kernel", 3), ("fp_kernel", 2), ("phase_kernel", 0), ("phase_kernel", 1)}
 PROBE_ROOT_MODES = {("branch_kernel", 2)}
+
+
+
+BIG_PROFILE = {"magi_desktop": "rate_single_ref", "magi_tp": "rate_single_ref_generic_p"}
+
+
+def _profile_groups(machine: str, profile: str) -> list[str]:
+    import tomllib
+    with open(ROOT / "machines" / machine / "profiles" / f"{profile}.toml", "rb") as f:
+        return tomllib.load(f)["perf"]["groups"]
+
+
+def _existing_runs(machine: str, bench: str) -> tuple[dict[str, Path], list[Path]]:
+    """Valid, duration-gated runs already on disk per group; plus invalid dirs."""
+    collected: dict[str, Path] = {}
+    invalid: list[Path] = []
+    base = ROOT / "data" / "raw" / machine / "micro_o2_native" / bench / "micro"
+    for rd in sorted(base.glob("*")) if base.exists() else []:
+        meta_p = rd / "meta.json"
+        if not meta_p.exists():
+            continue
+        meta = json.loads(meta_p.read_text())
+        g = meta["perf"]["event_group"]
+        dur = meta["timing"]["duration_s"]
+        if meta["status"] == "valid" and 5.0 <= dur <= 60.0:
+            collected[g] = rd
+        else:
+            invalid.append(rd)
+    return collected, invalid
 
 
 def _profile_affinity(machine: str, profile: str) -> list[int]:
@@ -81,11 +111,29 @@ def main() -> None:
     if args.limit:
         cfgs = cfgs[: args.limit]
     skipped = []  # width=3 double-pumps 256-bit on non-AVX512 machines
+    for prof in sorted({c["profile"] for c in cfgs}):
+        mg, bg = _profile_groups(args.machine, prof), _profile_groups(args.machine, BIG_PROFILE[args.machine])
+        if mg != bg:
+            raise SystemExit(f"profile {prof} groups {mg} != big profile groups {bg}; strict alignment required")
     bins = compile_kernels(sorted({c["file"] for c in cfgs}))
     (MICRO / "work").mkdir(parents=True, exist_ok=True)
 
     def one(i_c: tuple[int, dict]) -> dict:
         i, c = i_c
+        bench = c["family"].replace("_r", f"_cfg{i:03d}_r")
+        want = _profile_groups(args.machine, c["profile"])
+        collected, invalid_dirs = _existing_runs(args.machine, bench)
+        missing = [g for g in want if g not in collected]
+        if not missing:
+            return {
+                "idx": i, "family": c["family"], "knobs": c["knobs"], "loops": None,
+                "durations_s": [], "statuses": [], "run_dirs": [],
+                "groups_now": [], "groups_existing": sorted(collected), "gate": "existing",
+            }
+        for rd in invalid_dirs:
+            g = rd.name.split("_micro_")[-1].rsplit("_r", 1)[0]
+            if g in missing:
+                shutil.rmtree(rd, ignore_errors=True)
         loops = calibrate(bins[c["file"]], c["mode"], c["knobs"], probe_loops(c["file"], c["mode"]), _profile_affinity(args.machine, c["profile"])[0])
         wd = MICRO / "work" / c["family"] / f"cfg{i:03d}"
         wd.mkdir(parents=True, exist_ok=True)
@@ -98,9 +146,9 @@ def main() -> None:
             machine=args.machine,
             profile=c["profile"],
             config="micro_o2_native",
-            bench=c["family"].replace("_r", f"_cfg{i:03d}_r"),
+            bench=bench,
             repeats=1,
-            groups=None,
+            groups=missing,
             affinity=_profile_affinity(args.machine, c["profile"]),
             skip_correctness=True,
             keep_going=True,
@@ -118,6 +166,8 @@ def main() -> None:
             "statuses": [s.status for s in sums],
             "run_dirs": [str(s.run_dir) for s in sums],
             "gate": "valid" if ok else "invalid",
+            "groups_now": missing,
+            "groups_existing": sorted(collected),
         }
 
     with ThreadPoolExecutor(max_workers=args.workers) as ex:
