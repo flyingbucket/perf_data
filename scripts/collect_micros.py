@@ -86,7 +86,7 @@ def main() -> None:
             machine=args.machine,
             profile=c["profile"],
             config="micro_o2_native",
-            bench=c["family"],
+            bench=c["family"].replace("_r", f"_cfg{i:03d}_r"),
             repeats=1,
             groups=["base", "cache", "tlb"],
             affinity=[0, 1, 2, 3, 4, 5],
