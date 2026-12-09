@@ -11,10 +11,14 @@ collector therefore never calibrates or rescales work: a duration miss is
 reported, not corrected, so the same config retires the same work on every
 machine.
 
+Defaults mirror the big-program run: the full event-group set of the machine's
+``micro_mem`` profile and the full physical core pool (0-7 on desktop, P-cores
+0,2,4,6 on tp), one config per core.
+
 Usage:
   uv run python scripts/collect_micros.py --machine magi_desktop --hybrid
   uv run python scripts/collect_micros.py --machine magi_desktop --probe
-  ... [--only substr] [--limit N] [--workers N]
+  ... [--only substr] [--limit N] [--workers N] [--groups a,b,c]
 """
 
 from __future__ import annotations
@@ -34,12 +38,6 @@ ROOT = repo_root()
 MICRO = ROOT / "benchmark" / "micros_hybrid"
 BIN = MICRO / "bin"
 
-# Event groups that carry the model's seven aligned channels.  The big-program
-# profile uses the same three groups on each machine.
-CORE_GROUPS = {
-    "magi_desktop": ["base", "cache", "tlb"],
-    "magi_tp": ["base", "cache_l1", "tlb_load"],
-}
 KINDS = {
     "hybrid": {
         "config": "hybrid_microbench",
@@ -80,11 +78,18 @@ def _existing_runs(
     return collected, invalid
 
 
-def _profile_affinity(machine: str, profile: str) -> list[int]:
+def _profile_run(machine: str, profile: str) -> tuple[list[str], list[int]]:
+    """Event groups and CPU pool the machine's micro profile declares.
+
+    Groups are the full big-aligned set (10 on desktop, 19 on tp), so every
+    event config of the machine is collected.  The pool is the full physical
+    core set: 0-7 on desktop, the P-cores 0,2,4,6 on tp.
+    """
     import tomllib
 
     with open(ROOT / "machines" / machine / "profiles" / f"{profile}.toml", "rb") as f:
-        return tomllib.load(f)["run"]["affinity"]
+        doc = tomllib.load(f)
+    return list(doc["perf"]["groups"]), list(doc["run"]["affinity"])
 
 
 def build_binaries(names: list[str]) -> dict[str, Path]:
@@ -148,7 +153,10 @@ def main() -> None:
     ap.add_argument(
         "--groups",
         default=None,
-        help="comma-separated event groups; default = channel groups",
+        help=(
+            "comma-separated event groups; default = every group listed in the "
+            "machine's micro profile (full event set)"
+        ),
     )
     ap.add_argument(
         "--dry-run", action="store_true", help="print the commands, do not collect"
@@ -167,8 +175,8 @@ def main() -> None:
         cfgs = cfgs[: args.limit]
     bins = build_binaries([Path(spec["src"]).stem])
     (MICRO / "work").mkdir(parents=True, exist_ok=True)
-    groups = args.groups.split(",") if args.groups else CORE_GROUPS[args.machine]
-    pool = _profile_affinity(args.machine, spec["profile"])
+    profile_groups, pool = _profile_run(args.machine, spec["profile"])
+    groups = args.groups.split(",") if args.groups else profile_groups
 
     def one(i_c: tuple[int, dict]) -> dict:
         i, c = i_c
@@ -271,6 +279,8 @@ def main() -> None:
         "kind": kind,
         "configs": len(cfgs),
         "groups": groups,
+        "workers": workers,
+        "cores": pool,
         "results": results,
     }
     (MICRO / f"collection_report_{kind}_{args.machine}.json").write_text(

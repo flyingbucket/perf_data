@@ -99,3 +99,20 @@ def test_existing_runs_gate(tmp_path, monkeypatch):
     # and re-collected forever.
     assert set(collected) == {"base", "cache"}
     assert invalid == []
+
+
+def test_default_groups_and_cores_come_from_profile():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "cm_ctx", Path(__file__).resolve().parents[1] / "scripts" / "collect_micros.py"
+    )
+    cm = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cm)
+    groups, pool = cm._profile_run("magi_desktop", "micro_mem")
+    assert len(groups) == 10
+    assert pool == [0, 1, 2, 3, 4, 5, 6, 7]
+    groups, pool = cm._profile_run("magi_tp", "micro_mem")
+    assert len(groups) == 19
+    assert pool == [0, 2, 4, 6]
+    assert {"base", "cache_l1", "tlb_load"} <= set(groups)

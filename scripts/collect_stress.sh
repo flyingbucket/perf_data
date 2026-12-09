@@ -5,9 +5,11 @@
 #   bash scripts/collect_stress.sh <machine> --yes      # delete old data + collect
 #
 # The delete step is destructive and is printed verbatim before it runs.
-# Collection is serial by default: concurrent 1.2 GB stress binaries distort
-# the measured wall time, and this corpus is meant to keep work fixed, not
-# wall time.  Override with STRESS_WORKERS=N.
+#
+# Collection uses the machine's normal run mode: the full event-group set of
+# its micro_mem profile (10 groups on desktop, 19 on tp) and the full physical
+# core pool (0-7 on desktop, P-cores 0,2,4,6 on tp), one config per core.
+# Override the concurrency with STRESS_WORKERS=N.
 set -euo pipefail
 
 MACHINE="${1:-}"
@@ -19,16 +21,20 @@ APPLY=0
 if [[ "${2:-}" == "--yes" ]]; then APPLY=1; fi
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
-WORKERS="${STRESS_WORKERS:-1}"
 
-HYBRID_GROUPS="base,cache,tlb"
-PROBE_GROUPS="$HYBRID_GROUPS"
-if [[ "$MACHINE" == "magi_tp" ]]; then
-    HYBRID_GROUPS="base,cache_l1,tlb_load"
-    PROBE_GROUPS="$HYBRID_GROUPS"
-fi
+read -r NGROUPS NCORES <<<"$(python3 - "$MACHINE" <<'PY'
+import sys, tomllib
+from pathlib import Path
+doc = tomllib.loads(
+    Path(f"machines/{sys.argv[1]}/profiles/micro_mem.toml").read_text()
+)
+print(len(doc["perf"]["groups"]), len(doc["run"]["affinity"]))
+PY
+)"
+WORKERS="${STRESS_WORKERS:-$NCORES}"
 
 echo "machine: $MACHINE"
+echo "events: $NGROUPS groups, $NCORES cores, workers $WORKERS"
 echo "delete (destructive):"
 echo "  rm -rf data/raw/$MACHINE/micro_o2_native"
 echo "  rm -rf data/raw/$MACHINE/hybrid_microbench"
@@ -38,8 +44,8 @@ echo "  rm -f data/processed/$MACHINE/probe_*_r_micro.parquet"
 echo "  rm -f benchmark/micros/collection_report_*.json"
 echo "  rm -f benchmark/micros_hybrid/collection_report_*.json"
 echo "collect:"
-echo "  uv run python scripts/collect_micros.py --machine $MACHINE --hybrid --workers $WORKERS --groups $HYBRID_GROUPS"
-echo "  uv run python scripts/collect_micros.py --machine $MACHINE --probe  --workers $WORKERS --groups $PROBE_GROUPS"
+echo "  uv run python scripts/collect_micros.py --machine $MACHINE --hybrid --workers $WORKERS"
+echo "  uv run python scripts/collect_micros.py --machine $MACHINE --probe  --workers $WORKERS"
 echo "  uv run python scripts/process_raw.py"
 
 if [[ "$APPLY" != "1" ]]; then
@@ -58,13 +64,13 @@ rm -f "data/processed/$MACHINE"/probe_*_r_micro.parquet
 rm -f benchmark/micros/collection_report_*.json
 rm -f benchmark/micros_hybrid/collection_report_*.json
 
-echo ">>> hybrid corpus ($(python3 -c 'import json;print(len(json.load(open("benchmark/micros_hybrid/configs.json"))))') configs)"
+echo ">>> hybrid corpus ($(python3 -c 'import json;print(len(json.load(open("benchmark/micros_hybrid/configs.json"))))') configs x $NGROUPS groups)"
 uv run python scripts/collect_micros.py --machine "$MACHINE" --hybrid \
-    --workers "$WORKERS" --groups "$HYBRID_GROUPS"
+    --workers "$WORKERS"
 
-echo ">>> probe library ($(python3 -c 'import json;print(len(json.load(open("benchmark/micros_hybrid/probe_configs.json"))))') probes)"
+echo ">>> probe library ($(python3 -c 'import json;print(len(json.load(open("benchmark/micros_hybrid/probe_configs.json"))))') probes x $NGROUPS groups)"
 uv run python scripts/collect_micros.py --machine "$MACHINE" --probe \
-    --workers "$WORKERS" --groups "$PROBE_GROUPS"
+    --workers "$WORKERS"
 
 echo ">>> processing raw -> parquet"
 uv run python scripts/process_raw.py
