@@ -9,18 +9,36 @@
 #include <string.h>
 #include <time.h>
 
-static uint64_t B[33554432], UPD[33554432];
-static double D[33554432];
-static double X[8388608], Y[8388608], Z[8388608], E[8388608];
-static uint64_t H[8388609];
-static SK_SV TAB[16777216];
+static uint64_t B[1 << 25], UPD[1 << 25];
+static double D[1 << 25];
+static double X[1 << 23], Y[1 << 23], Z[1 << 23], E[1 << 23];
+static uint64_t H[(1 << 23) + 1];
+static SK_SV TAB[1 << 24];
 static double ACC[128];
 static volatile uint64_t sink;
 
-static const uint64_t WS8[8] = {4096,    32768,    262144,   1048576,
-                                4194304, 16777216, 67108864, 268435456};
-static const uint64_t WS6[6] = {8192,    65536,    524288,
-                                4194304, 16777216, 67108864};
+// WS8: 8个等级的工作集大小 (单位: 元素个数)
+static const uint64_t WS8[8] = {
+    1ULL << 12, // 4k
+    1ULL << 15, // 32k
+    1ULL << 18, // 256k
+    1ULL << 20, // 1M
+    1ULL << 22, // 4M
+    1ULL << 24, // 16M
+    1ULL << 26, // 64M
+    1ULL << 28  // 256M
+};
+
+// WS6: 6个等级的工作集大小 (单位: 元素个数)
+static const uint64_t WS6[6] = {
+    1ULL << 13, // 8k
+    1ULL << 16, // 64k
+    1ULL << 19, // 512k
+    1ULL << 22, // 4M
+    1ULL << 24, // 16M
+    1ULL << 26  // 64M
+};
+
 static const char *NAMES[13] = {
     "chase",  "indirect", "triad", "stencil", "store",  "tlb", "heap",
     "search", "dispatch", "tt",    "fma",     "energy", "idle"};

@@ -6,11 +6,13 @@
 #ifndef STRESS_KERNELS_H
 #define STRESS_KERNELS_H
 
+#include <cstdint>
 #include <immintrin.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <sys/mman.h>
+#include <sys/types.h>
 
 static uint64_t sk_rs = 88172645463325252ull;
 static uint64_t sk_xr(void) {
@@ -23,7 +25,7 @@ static void sk_seed(uint64_t s) { sk_rs = s ? s : 1; }
 
 /* ---- chase: dependent pointer cycle over n uint64 elements ---- */
 static void sk_chase_init(uint64_t *b, uint64_t n) {
-  uint64_t *perm = malloc(n * 8);
+  uint64_t *perm = (uint64_t *)malloc(n * sizeof(uint64_t));
   for (uint64_t i = 0; i < n; i++)
     perm[i] = i;
   for (uint64_t i = n - 1; i > 0; i--) {
