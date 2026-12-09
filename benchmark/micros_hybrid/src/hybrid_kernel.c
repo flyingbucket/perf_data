@@ -29,8 +29,8 @@ int main(int argc, char **argv) {
   for (int seg = 0; seg < nseg; seg++) {
     unsigned long long units = 1;
     if (seg + 2 < argc) {
-      int got = sscanf(argv[seg + 2], "%d:%d:%d:%d:%llu", &pfn[seg],
-                       &ppa[seg], &ppb[seg], &ppc[seg], &units);
+      int got = sscanf(argv[seg + 2], "%d:%d:%d:%d:%llu", &pfn[seg], &ppa[seg],
+                       &ppb[seg], &ppc[seg], &units);
       if (got != 5) {
         fprintf(stderr, "bad segment %d: %s\n", seg, argv[seg + 2]);
         return 2;

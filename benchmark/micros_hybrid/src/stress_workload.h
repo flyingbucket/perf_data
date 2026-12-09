@@ -26,17 +26,16 @@ static double ACC[128];
 static volatile uint64_t sink;
 
 /* Working-set sizes in elements (powers of two). */
-static const uint64_t WS8[8] = {
-    1ULL << 12, 1ULL << 15, 1ULL << 18, 1ULL << 20,
-    1ULL << 22, 1ULL << 24, 1ULL << 26, 1ULL << 28};
+static const uint64_t WS8[8] = {1ULL << 12, 1ULL << 15, 1ULL << 18, 1ULL << 20,
+                                1ULL << 22, 1ULL << 24, 1ULL << 26, 1ULL << 28};
 static const uint64_t WS6[6] = {1ULL << 13, 1ULL << 16, 1ULL << 19,
                                 1ULL << 22, 1ULL << 24, 1ULL << 26};
 
 static const char *NAMES[SK_NFN] = {
-    "chase",   "indirect", "triad",     "stencil",  "store",
-    "tlb",     "heap",     "search",    "dispatch", "tt",
-    "fma",     "energy",   "stream",    "copy",     "rand_store",
-    "branch",  "int_chain", "bitscan",  "simd_int", "stride"};
+    "chase",  "indirect",  "triad",   "stencil",  "store",
+    "tlb",    "heap",      "search",  "dispatch", "tt",
+    "fma",    "energy",    "stream",  "copy",     "rand_store",
+    "branch", "int_chain", "bitscan", "simd_int", "stride"};
 
 /* Items retired per work unit.  Element kernels count element operations,
    pass kernels count passes, search counts roots. */
@@ -119,10 +118,9 @@ static uint64_t workload_run(int fn, int pa, int pb, int pc, uint64_t units,
     break;
   }
   case 5: { /* tlb */
-    uint64_t stride =
-        (uint64_t[]){4096, 65536, 2097152, 16777216, 67108864, 268435456}
-            [pa % 6] /
-        8;
+    uint64_t stride = (uint64_t[]){4096,     65536,    2097152,
+                                   16777216, 67108864, 268435456}[pa % 6] /
+                      8;
     if (stride < 1)
       stride = 1;
     uint64_t ti = sk_now_ms();

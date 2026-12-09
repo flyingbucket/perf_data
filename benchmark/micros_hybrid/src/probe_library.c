@@ -9,8 +9,7 @@
 
 int main(int argc, char **argv) {
   if (argc < 7) {
-    fprintf(stderr, "usage: %s <seed> <fn> <pa> <pb> <pc> <units>\n",
-            argv[0]);
+    fprintf(stderr, "usage: %s <seed> <fn> <pa> <pb> <pc> <units>\n", argv[0]);
     return 2;
   }
   uint64_t seed = strtoull(argv[1], 0, 10);
