@@ -65,6 +65,6 @@ def test_existing_runs_gate(tmp_path, monkeypatch):
     rd2 = rd.parent / "b_micro_cache_r01"
     rd2.mkdir()
     (rd2 / "meta.json").write_text(_json.dumps({"status": "valid", "timing": {"duration_s": 2.0}, "perf": {"event_group": "cache"}}))
-    collected, invalid = cm._existing_runs("magi_desktop", "chase_cfg000_r")
+    collected, invalid = cm._existing_runs("magi_desktop", "chase_cfg000_r", "micro_o2_native")
     assert set(collected) == {"base"}
     assert invalid == [rd2]

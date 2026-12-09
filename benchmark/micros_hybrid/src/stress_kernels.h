@@ -6,7 +6,6 @@
 #ifndef STRESS_KERNELS_H
 #define STRESS_KERNELS_H
 
-#include <cstdint>
 #include <immintrin.h>
 #include <math.h>
 #include <stdint.h>
@@ -132,6 +131,12 @@ static uint64_t sk_store(uint64_t *b, uint64_t n, uint64_t iters, int fence) {
 /* ---- page-stride chase (TLB); init builds links, huge=1 madvises ---- */
 static void sk_tlb_init(uint64_t *b, uint64_t buf_elems, uint64_t stride,
                         int huge) {
+  if (stride < 1)
+    stride = 1;
+  /* link at least two pages without stepping past the buffer: the largest
+     stride equals the whole buffer, which used to write b[buf_elems]. */
+  if (stride * 2 > buf_elems)
+    stride = buf_elems / 2;
   uint64_t pages = buf_elems / stride;
   if (pages < 2)
     pages = 2;
@@ -350,6 +355,142 @@ static uint64_t sk_fma(double *acc, uint64_t iters, int width, int chain) {
   uint64_t s = 0;
   for (int i = 0; i < 128; i++)
     s += (uint64_t)acc[i];
+  return s;
+}
+
+/* ---- stream: linear read-only bandwidth over n doubles ---- */
+static uint64_t sk_stream(const double *d, uint64_t n, uint64_t iters) {
+  uint64_t mask = n - 1;
+  double acc = 0;
+  for (uint64_t i = 0; i < iters; i++)
+    acc += d[i & mask];
+  return (uint64_t)acc;
+}
+
+/* ---- copy: linear read + write bandwidth ---- */
+static uint64_t sk_copy(double *dst, const double *src, uint64_t n,
+                        uint64_t iters) {
+  uint64_t mask = n - 1;
+  for (uint64_t i = 0; i < iters; i++) {
+    uint64_t j = i & mask;
+    dst[j] = src[j] + 1.0;
+  }
+  return (uint64_t)dst[0];
+}
+
+/* ---- rand_store: write-allocate / RFO pressure at random indices ---- */
+static uint64_t sk_rand_store(uint64_t *b, uint64_t n, uint64_t iters,
+                              int dist) {
+  uint64_t mask = n - 1, s = 0, prev = 0;
+  for (uint64_t i = 0; i < iters; i++) {
+    uint64_t idx;
+    if (dist == 0)
+      idx = sk_xr() & mask;
+    else if (dist == 1)
+      idx = (prev + (sk_xr() & 63)) & mask;
+    else
+      idx = (i << 6) & mask;
+    b[idx] = i;
+    s += b[idx];
+    prev = idx;
+  }
+  return s;
+}
+
+/* ---- branch: data-dependent vs predictable branches ---- */
+static uint64_t sk_branch(uint64_t iters, int pattern) {
+  uint64_t s = 0, x = 0x123456789abcdefull;
+  for (uint64_t i = 0; i < iters; i++) {
+    x = x * 6364136223846793005ull + 1442695040888963407ull;
+    if (pattern == 0) {
+      if (x & 1)
+        s += 3;
+      else
+        s -= 1;
+    } else if (pattern == 1) {
+      if ((x & 7) == 0)
+        s += 3;
+      else
+        s -= 1;
+    } else {
+      if (i & 1)
+        s += 3;
+      else
+        s -= 1;
+    }
+  }
+  return s;
+}
+
+/* ---- int_chain: long serial integer dependency chain ---- */
+static uint64_t sk_int_chain(uint64_t iters, int mix) {
+  uint64_t x = 1, s = 0;
+  for (uint64_t i = 0; i < iters; i++) {
+    if (mix == 0) {
+      x = x * 6364136223846793005ull + 1442695040888963407ull;
+    } else if (mix == 1) {
+      x = (x << 13) ^ (x >> 7);
+    } else {
+      x += 0x9E3779B97F4A7C15ull;
+      x ^= x >> 27;
+    }
+    s ^= x;
+  }
+  return s;
+}
+
+/* ---- bitscan: popcount / ctz / clz over an index stream ---- */
+static uint64_t sk_bitscan(uint64_t *b, uint64_t n, uint64_t iters, int op) {
+  uint64_t mask = n - 1, s = 0;
+  for (uint64_t i = 0; i < iters; i++) {
+    uint64_t v = b[(i * 2654435761u) & mask];
+    if (op == 0)
+      s += (uint64_t)__builtin_popcountll(v);
+    else if (op == 1)
+      s += (uint64_t)__builtin_ctzll(v | 1);
+    else
+      s += (uint64_t)__builtin_clzll(v | 1);
+  }
+  return s;
+}
+
+/* ---- simd_int: vector integer add/xor/sub over n elements ---- */
+static uint64_t sk_simd_int(uint64_t *b, uint64_t n, uint64_t iters, int op) {
+  uint64_t mask = n - 1, i = 0;
+#ifdef __AVX2__
+  __m256i one = _mm256_set1_epi64x(1);
+  for (; i + 4 <= iters; i += 4) {
+    uint64_t j = i & mask;
+    __m256i v = _mm256_loadu_si256((const __m256i *)(b + j));
+    if (op == 0)
+      v = _mm256_add_epi64(v, one);
+    else if (op == 1)
+      v = _mm256_xor_si256(v, one);
+    else
+      v = _mm256_sub_epi64(v, one);
+    _mm256_storeu_si256((__m256i *)(b + j), v);
+  }
+#endif
+  for (; i < iters; i++) {
+    uint64_t j = i & mask;
+    if (op == 0)
+      b[j] += 1;
+    else if (op == 1)
+      b[j] ^= 1;
+    else
+      b[j] -= 1;
+  }
+  return b[0];
+}
+
+/* ---- stride: fixed-stride gather, prefetcher pressure ---- */
+static uint64_t sk_stride(uint64_t *b, uint64_t n, uint64_t iters,
+                          uint64_t stride) {
+  uint64_t mask = n - 1, s = 0;
+  if (stride < 1)
+    stride = 1;
+  for (uint64_t i = 0; i < iters; i++)
+    s += b[(i * stride) & mask];
   return s;
 }
 

@@ -5,7 +5,7 @@
 # Usage: bash scripts/sync_when_done.sh [machine] [dest]
 #   default machine magi_tp
 #   default dest desktop_magi:/home/flyingbucket/CODE/perf_data/data/raw/magi_tp
-#   TREES=micro,hybrid,train  which trees to watch (default: all three)
+#   TREES=hybrid,probe,train  which trees to watch (default: all three)
 #
 # The train watcher copies only
 # data/raw/<machine>/gcc16_native_base/<bench>/train/ so the ref/test runs
@@ -14,7 +14,7 @@
 set -uo pipefail
 MACHINE="${1:-magi_tp}"
 DEST="${2:-desktop_magi:/home/flyingbucket/CODE/perf_data/data/raw/magi_tp}"
-TREES="${TREES:-micro,hybrid,train}"
+TREES="${TREES:-hybrid,probe,train}"
 cd "$(dirname "$0")/.."
 mkdir -p /tmp/opencode
 
@@ -62,11 +62,11 @@ wait_and_sync_train() {
     echo "$(date +%H:%M:%S) ${tree} train synced"
 }
 
-if wanted micro; then
-    wait_and_sync micro_o2_native "scripts/collect_micros[.]py --machine ${MACHINE}\$" &
-fi
 if wanted hybrid; then
-    wait_and_sync hybrid_microbench "scripts/collect_micros[.]py --machine ${MACHINE} --hybrid\$" &
+    wait_and_sync hybrid_microbench "scripts/collect_micros[.]py --machine ${MACHINE} --hybrid" &
+fi
+if wanted probe; then
+    wait_and_sync stress_probe "scripts/collect_micros[.]py --machine ${MACHINE} --probe" &
 fi
 if wanted train; then
     wait_and_sync_train &
