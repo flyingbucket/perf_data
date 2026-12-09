@@ -1,4 +1,5 @@
 """P0: collect_commands plugs micros into the unchanged collection network."""
+
 import json
 from pathlib import Path
 
@@ -53,18 +54,48 @@ def test_collect_commands_rejects_multiplexing_profile(tmp_path):
 def test_existing_runs_gate(tmp_path, monkeypatch):
     import importlib.util
     import json as _json
+
     spec = importlib.util.spec_from_file_location(
         "cm", Path(__file__).resolve().parents[1] / "scripts" / "collect_micros.py"
     )
     cm = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cm)
     monkeypatch.setattr(cm, "ROOT", tmp_path)
-    rd = tmp_path / "data" / "raw" / "magi_desktop" / "micro_o2_native" / "chase_cfg000_r" / "micro" / "b_micro_base_r01"
+    rd = (
+        tmp_path
+        / "data"
+        / "raw"
+        / "magi_desktop"
+        / "micro_o2_native"
+        / "chase_cfg000_r"
+        / "micro"
+        / "b_micro_base_r01"
+    )
     rd.mkdir(parents=True)
-    (rd / "meta.json").write_text(_json.dumps({"status": "valid", "timing": {"duration_s": 20.0}, "perf": {"event_group": "base"}}))
+    (rd / "meta.json").write_text(
+        _json.dumps(
+            {
+                "status": "valid",
+                "timing": {"duration_s": 20.0},
+                "perf": {"event_group": "base"},
+            }
+        )
+    )
     rd2 = rd.parent / "b_micro_cache_r01"
     rd2.mkdir()
-    (rd2 / "meta.json").write_text(_json.dumps({"status": "valid", "timing": {"duration_s": 2.0}, "perf": {"event_group": "cache"}}))
-    collected, invalid = cm._existing_runs("magi_desktop", "chase_cfg000_r", "micro_o2_native")
-    assert set(collected) == {"base"}
-    assert invalid == [rd2]
+    (rd2 / "meta.json").write_text(
+        _json.dumps(
+            {
+                "status": "valid",
+                "timing": {"duration_s": 2.0},
+                "perf": {"event_group": "cache"},
+            }
+        )
+    )
+    collected, invalid = cm._existing_runs(
+        "magi_desktop", "chase_cfg000_r", "micro_o2_native"
+    )
+    # Work is fixed: a valid run outside the 5-60 s window is kept, not deleted
+    # and re-collected forever.
+    assert set(collected) == {"base", "cache"}
+    assert invalid == []

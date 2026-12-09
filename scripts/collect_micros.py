@@ -59,7 +59,11 @@ KINDS = {
 def _existing_runs(
     machine: str, bench: str, config: str
 ) -> tuple[dict[str, Path], list[Path]]:
-    """Valid, duration-gated runs already on disk per group; plus invalid dirs."""
+    """Valid runs already on disk per group; plus non-valid dirs.
+
+    Duration is not part of this decision: work is fixed, so a valid run
+    outside the 5-60 s window stays and is reported as ``out_of_gate``.
+    """
     collected: dict[str, Path] = {}
     invalid: list[Path] = []
     base = ROOT / "data" / "raw" / machine / config / bench / "micro"
@@ -69,8 +73,7 @@ def _existing_runs(
             continue
         meta = json.loads(meta_p.read_text())
         g = meta["perf"]["event_group"]
-        dur = meta["timing"]["duration_s"]
-        if meta["status"] == "valid" and 5.0 <= dur <= 60.0:
+        if meta["status"] == "valid":
             collected[g] = rd
         else:
             invalid.append(rd)
@@ -195,17 +198,24 @@ def main() -> None:
         collected, invalid_dirs = _existing_runs(args.machine, bench, spec["config"])
         missing = [g for g in groups if g not in collected]
         if not missing:
+            durations = [
+                json.loads((collected[g] / "meta.json").read_text())["timing"][
+                    "duration_s"
+                ]
+                for g in sorted(collected)
+            ]
             return {
                 "idx": i,
                 "family": c["family"],
                 "bench": bench,
                 "argv": cmd.argv,
-                "durations_s": [],
+                "durations_s": durations,
                 "statuses": [],
                 "run_dirs": [],
                 "groups_now": [],
                 "groups_existing": sorted(collected),
                 "gate": "existing",
+                "out_of_gate": not all(5.0 <= d <= 60.0 for d in durations),
             }
         for rd in invalid_dirs:
             try:
@@ -266,11 +276,13 @@ def main() -> None:
     (MICRO / f"collection_report_{kind}_{args.machine}.json").write_text(
         json.dumps(report, indent=1)
     )
-    nv = sum(r["gate"] in ("valid", "existing", "dry-run") for r in results)
-    print(f"collected {len(results)} {kind} configs, {nv} pass gate")
+    nv = sum(r["gate"] != "invalid" for r in results)
+    print(f"collected {len(results)} {kind} configs, {nv} kept")
     for r in results:
         if r["gate"] == "invalid":
             print("INVALID", r["family"], r["durations_s"], r["statuses"])
+        elif r.get("out_of_gate"):
+            print("OUT-OF-GATE", r["family"], r["durations_s"], "(kept)")
 
 
 if __name__ == "__main__":
