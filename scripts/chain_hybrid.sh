@@ -3,6 +3,8 @@
 # corpus automatically. Usage:
 #   bash scripts/chain_hybrid.sh [machine]     (default magi_tp)
 # Safe to start while the hybrid driver is running or after it finished.
+# The probe driver uses the machine's full core pool and event set, same as
+# the hybrid driver.
 set -euo pipefail
 MACHINE="${1:-magi_tp}"
 cd "$(dirname "$0")/.."
@@ -14,5 +16,5 @@ while pgrep -f "$PATTERN" >/dev/null 2>&1; do
 done
 echo "$(date +%H:%M:%S) hybrid driver for ${MACHINE} finished; starting probe"
 nohup uv run python scripts/collect_micros.py --machine "$MACHINE" --probe \
-    --workers 1 > "/tmp/opencode/probe_${MACHINE}.log" 2>&1 &
+    > "/tmp/opencode/probe_${MACHINE}.log" 2>&1 &
 echo "probe launched for ${MACHINE}; log: /tmp/opencode/probe_${MACHINE}.log"
