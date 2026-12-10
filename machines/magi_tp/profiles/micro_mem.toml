@@ -12,7 +12,9 @@ size = "micro"
 tune = "base"
 affinity = [0, 2, 4, 6]
 repeats = 1
-timeout_s = 120
+# Fixed work is unchanged; 600 s only removes the wall limit that killed the two
+# frontend groups of probe_chase_llc at 120 s (optional top-up).
+timeout_s = 600
 
 [perf]
 groups = ["base", "tlb_load", "tlb_walk", "cache_l1", "cache_llc", "branch_inst", "branch_miss", "stall_cycles", "stall_resource", "l2_demand", "l2_miss", "memory_inst", "memory_level", "frontend_stalls", "frontend_uops", "fp_scalar", "fp_128b", "fp_256b", "system"]
