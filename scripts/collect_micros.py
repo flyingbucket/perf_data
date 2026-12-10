@@ -24,9 +24,11 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import shutil
 import subprocess
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -52,6 +54,28 @@ KINDS = {
         "src": "probe_library.c",
     },
 }
+
+
+_worker_local = threading.local()
+_worker_slots = itertools.count()
+_worker_slots_lock = threading.Lock()
+
+
+def _worker_cores(pool: list[int]) -> list[int]:
+    """Pin each pool thread to its own core.
+
+    ``i % len(pool)`` is wrong once config durations vary: ThreadPoolExecutor
+    keeps a slow config in its slot while later ones finish, so the in-flight
+    indices are not ``0..workers-1`` and two threads can land on the same
+    core.  The core therefore belongs to the worker thread, not the config.
+    """
+    cpu = getattr(_worker_local, "cpu", None)
+    if cpu is None:
+        with _worker_slots_lock:
+            slot = next(_worker_slots)
+        cpu = pool[slot % len(pool)]
+        _worker_local.cpu = cpu
+    return [cpu]
 
 
 def _existing_runs(
@@ -240,7 +264,7 @@ def main() -> None:
             bench=bench,
             repeats=1,
             groups=missing,
-            affinity=[pool[i % len(pool)]],
+            affinity=_worker_cores(pool),
             skip_correctness=True,
             keep_going=True,
             root=ROOT,
@@ -268,7 +292,9 @@ def main() -> None:
             "groups_existing": sorted(collected),
         }
 
-    workers = args.workers or len(pool)
+    # One core per concurrent config: more workers than cores would just put
+    # two kernels on the same physical core and corrupt the counters.
+    workers = min(args.workers or len(pool), len(pool))
     if args.dry_run:
         results = [one((i, c)) for i, c in enumerate(cfgs)]
     else:

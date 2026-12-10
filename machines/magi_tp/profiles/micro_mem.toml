@@ -12,8 +12,8 @@ size = "micro"
 tune = "base"
 affinity = [0, 2, 4, 6]
 repeats = 1
-# Fixed work is unchanged; 600 s only removes the wall limit that killed the two
-# frontend groups of probe_chase_llc at 120 s (optional top-up).
+# Fixed work is unchanged; 600 s removes the wall limit that killed the two
+# frontend groups of probe_chase_llc and the system groups of several benches.
 timeout_s = 600
 
 [perf]

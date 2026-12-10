@@ -1,6 +1,7 @@
 """P0: collect_commands plugs micros into the unchanged collection network."""
 
 import json
+import threading
 from pathlib import Path
 
 from perf_data.collect import CollectOptions, collect_commands
@@ -116,3 +117,34 @@ def test_default_groups_and_cores_come_from_profile():
     assert len(groups) == 19
     assert pool == [0, 2, 4, 6]
     assert {"base", "cache_l1", "tlb_load"} <= set(groups)
+
+
+def test_worker_cores_stay_unique_when_config_indices_collide(tmp_path):
+    import importlib.util
+    import itertools
+
+    spec = importlib.util.spec_from_file_location(
+        "cm_cores",
+        Path(__file__).resolve().parents[1] / "scripts" / "collect_micros.py",
+    )
+    cm = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cm)
+    cm._worker_slots = itertools.count()
+    pool = [0, 1, 2, 3, 4, 5, 6, 7]
+    barrier = threading.Barrier(len(pool))
+    got = {}
+
+    def run(i):
+        barrier.wait()
+        got[i] = (cm._worker_cores(pool), cm._worker_cores(pool))
+
+    threads = [threading.Thread(target=run, args=(i,)) for i in range(len(pool))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    # A thread keeps one core for its whole config, and no two workers share it.
+    assert all(first == second for first, second in got.values())
+    cores = [first[0] for first, _second in got.values()]
+    assert len(set(cores)) == len(pool)

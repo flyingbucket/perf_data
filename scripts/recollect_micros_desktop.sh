@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
-# Re-collect the magi_desktop fixed-work micro runs that hit the old 120 s wall.
+# Re-collect the magi_desktop micro benches whose measurements are unusable.
 #
-# What is broken (checked 2026-12-10):
-#   * 13 hybrid benches have a 0-byte composition.json: the timed-out run was
-#     the last event group, so the kernel never flushed the artifact.
-#   * hybrid_cfg101_r has only 6/10 valid groups and is missing cache + tlb,
-#     so the 7-channel series cannot be built.
-#   * probe_chase_llc_r produced only cache + tlb at 120 s.
-# The profile timeout is now 600 s (machines/magi_desktop/profiles/micro_mem.toml);
+# scripts/recollect_micros_desktop.txt (frozen 2026-12-10) lists:
+#   * hybrid benches that shared a physical core with another config while the
+#     old collector pinned by ``config_index % core_count``;
+#   * the 13 hybrid benches with a truncated 0-byte composition.json;
+#   * hybrid_cfg101_r, which is missing the cache and tlb groups;
+#   * probe benches with the same core-sharing problem, plus probe_chase_llc_r,
+#     which lost base at the old 120 s timeout.
+#
+# The profile timeout is 600 s (machines/magi_desktop/profiles/micro_mem.toml);
 # fixed work (units/iters) is unchanged.
-#
-# The probe pass fills every missing group, so the other probe benches that lost
-# a single non-essential group are topped up too; their valid runs stay in place.
 #
 #   bash scripts/recollect_micros_desktop.sh          # dry run
 #   bash scripts/recollect_micros_desktop.sh --yes    # delete + collect + process
@@ -27,10 +26,11 @@ APPLY=0
 if [[ "${1:-}" == "--yes" ]]; then APPLY=1; fi
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+LIST="$ROOT/scripts/recollect_micros_desktop.txt"
 PERF_PRED="${PERF_PRED:-$HOME/CODE/perf_pred}"
-
-HYBRID_IDS=(008 019 027 032 038 054 069 085 101 135 149 180 198 210)
 REQUIRED_GROUPS="base tlb cache"
+
+[[ -f "$LIST" ]] || { echo "missing $LIST" >&2; exit 2; }
 
 NCORES="$(python3 - "$MACHINE" <<'PY'
 import sys, tomllib
@@ -47,12 +47,15 @@ doc = tomllib.loads(Path(f"machines/{sys.argv[1]}/profiles/micro_mem.toml").read
 print(doc["run"]["timeout_s"])
 PY
 )"
+NHYBRID="$(grep -c '^hybrid_microbench ' "$LIST" || true)"
+NPROBE="$(grep -c '^stress_probe ' "$LIST" || true)"
+SESSION_START="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
 echo "machine: $MACHINE (timeout ${TIMEOUT}s, workers ${WORKERS})"
+echo "re-collect: ${NHYBRID} hybrid benches + ${NPROBE} probe benches"
 echo "delete (destructive):"
-for id in "${HYBRID_IDS[@]}"; do
-    echo "  rm -rf data/raw/$MACHINE/hybrid_microbench/hybrid_cfg${id}_r"
-done
+grep -E '^(hybrid_microbench|stress_probe) ' "$LIST" |
+    awk '{print "  rm -rf data/raw/'"$MACHINE"'/" $1 "/" $2}'
 echo "collect:"
 echo "  uv run python scripts/collect_micros.py --machine $MACHINE --hybrid --workers $WORKERS"
 echo "  uv run python scripts/collect_micros.py --machine $MACHINE --probe --workers $WORKERS"
@@ -72,65 +75,23 @@ if [[ "$TIMEOUT" -lt 300 ]]; then
 fi
 
 echo
-echo ">>> deleting the 14 truncated hybrid benches"
-for id in "${HYBRID_IDS[@]}"; do
-    rm -rf "data/raw/$MACHINE/hybrid_microbench/hybrid_cfg${id}_r"
-done
+echo ">>> deleting ${NHYBRID} hybrid + ${NPROBE} probe bench directories"
+grep -E '^(hybrid_microbench|stress_probe) ' "$LIST" |
+    while read -r tree bench; do
+        rm -rf "data/raw/$MACHINE/$tree/$bench"
+    done
 
-echo ">>> hybrid corpus (missing groups are collected, complete benches are skipped)"
+echo ">>> hybrid corpus (listed benches are fresh; other missing groups are filled)"
 uv run python scripts/collect_micros.py --machine "$MACHINE" --hybrid \
     --workers "$WORKERS"
 
-echo ">>> probe corpus (fills missing groups, keeps every valid run)"
+echo ">>> probe corpus (listed benches are fresh; other missing groups are filled)"
 uv run python scripts/collect_micros.py --machine "$MACHINE" --probe \
     --workers "$WORKERS"
 
-echo ">>> verifying required event groups (${REQUIRED_GROUPS})"
-uv run python - "$MACHINE" <<'PY'
-import json
-import sys
-from pathlib import Path
-
-machine = sys.argv[1]
-required = {"base", "tlb", "cache"}
-raw = Path("data/raw") / machine
-bad = []
-
-for tree, prefix, count in (
-    ("hybrid_microbench", "hybrid", 240),
-    ("stress_probe", "probe", 45),
-):
-    root = raw / tree
-    benches = sorted(p for p in root.glob(f"{prefix}_*_r") if p.is_dir())
-    if len(benches) != count:
-        bad.append(f"{tree}: {len(benches)} benches, expected {count}")
-    for bench in benches:
-        valid = set()
-        for run in (bench / "micro").glob("*"):
-            meta_p = run / "meta.json"
-            if not meta_p.exists():
-                continue
-            meta = json.loads(meta_p.read_text())
-            if meta.get("status") == "valid":
-                valid.add(meta["perf"]["event_group"])
-        missing = sorted(required - valid)
-        if missing:
-            bad.append(f"{bench.name}: missing {','.join(missing)}")
-
-for bid in ("008","019","027","032","038","054","069","085","101",
-            "135","149","180","198","210"):
-    bench = raw / "hybrid_microbench" / f"hybrid_cfg{bid}_r"
-    comps = [p for p in (bench / "micro").glob("*/composition.json") if p.stat().st_size]
-    if not comps:
-        bad.append(f"hybrid_cfg{bid}_r: empty composition.json")
-
-if bad:
-    print("FAILED")
-    for line in bad:
-        print("  ", line)
-    raise SystemExit(1)
-print(f"OK: {machine} hybrid and probe benches have base/tlb/cache and 14 compositions")
-PY
+echo ">>> verifying coverage and core exclusivity"
+uv run python scripts/verify_micro_collect.py --machine "$MACHINE" \
+    --required "$REQUIRED_GROUPS" --session-start "$SESSION_START"
 
 echo ">>> processing raw -> parquet"
 uv run python scripts/process_raw.py
