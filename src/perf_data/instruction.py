@@ -162,7 +162,11 @@ def _measure(
     timeout = profile.run.timeout_s
     env = _workload_env(profile.workload)
     if checks:
-        env["SPEC"] = str(Path(checks[0].argv[0]).resolve().parents[1])
+        specperl = next(
+            (c.argv[0] for c in checks if Path(c.argv[0]).name == "specperl"), None
+        )
+        if specperl:
+            env["SPEC"] = str(Path(specperl).resolve().parents[1])
     try:
         # Each event group gets its own SPEC outputs. Pass 2 still sees pass 1's files.
         with tempfile.TemporaryDirectory(

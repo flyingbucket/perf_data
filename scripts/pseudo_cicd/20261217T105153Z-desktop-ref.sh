@@ -16,11 +16,8 @@ cli="$PWD/.venv/bin/perf-data"
 py="$PWD/.venv/bin/python"
 reports=()
 benches=(500.perlbench_r 502.gcc_r 503.bwaves_r 525.x264_r 557.xz_r)
+"$py" -u scripts/pseudo_cicd/desktop_ref_parallel.py "$run"
 for bench in "${benches[@]}"; do
-    echo "$(date -u +%FT%TZ) collecting $bench"
-    args=(collect --machine magi_desktop --profile rate_single_ref_generic --config gcc16_native_base --bench "$bench" --repeat 1)
-    printf '%q ' "$cli" "${args[@]}"; printf '\n'
-    PYTHONUNBUFFERED=1 "$cli" "${args[@]}" | tee "$logs/$bench.log"
     report=$(sed -n 's/^\(\/.*\/coverage\.json\): .*/\1/p' "$logs/$bench.log")
     [[ -f "$report" ]]
     reports+=("$report")
@@ -56,9 +53,10 @@ for run, arg in zip(manifest["runs"], sys.argv[2:], strict=True):
     print(bench, doc["collected"], "collected,", doc["decodable"], "decodable")
 assert not expected
 PY
+cp "$logs"/comparison*.json "$bundle/"
 (
     cd "$bundle"
-    find curves machines source manifest.json -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
+    find curves machines source manifest.json comparison*.json -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS
 )
 target="CODE/perf_pred/data/instruction_ref"
 stage="$target/.$run.incoming"
