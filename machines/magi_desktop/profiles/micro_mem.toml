@@ -1,0 +1,36 @@
+schema_version = 2
+name = "micro_mem"
+
+[workload]
+kind = "rate"
+parallel = "single"
+copies = 1
+threads = 1
+
+[run]
+size = "micro"
+tune = "base"
+affinity = [0, 1, 2, 3, 4, 5, 6, 7]
+repeats = 1
+# Fixed work is unchanged; the wall limit only has to outlast the slowest PMU
+# group.  probe_chase_llc and several hybrid benches were killed at 120 s.
+timeout_s = 600
+
+[perf]
+groups = [
+  "base",
+  "tlb",
+  "cache",
+  "branch",
+  "stall",
+  "l2",
+  "memory",
+  "frontend",
+  "fp",
+  "system",
+]
+interval_ms = 100
+
+[validation]
+valid_pct = 99.0
+warn_pct = 90.0

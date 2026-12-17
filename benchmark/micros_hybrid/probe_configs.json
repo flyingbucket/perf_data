@@ -1,0 +1,632 @@
+[
+ {
+  "name": "chase_l1",
+  "family": "probe_chase_l1",
+  "seed": 1,
+  "fn": 0,
+  "function": "chase",
+  "params": [
+   1,
+   0,
+   0
+  ],
+  "units": 146332,
+  "iters": 9590013952
+ },
+ {
+  "name": "chase_l2",
+  "family": "probe_chase_l2",
+  "seed": 1,
+  "fn": 0,
+  "function": "chase",
+  "params": [
+   2,
+   0,
+   0
+  ],
+  "units": 54708,
+  "iters": 3585343488
+ },
+ {
+  "name": "chase_llc",
+  "family": "probe_chase_llc",
+  "seed": 1,
+  "fn": 0,
+  "function": "chase",
+  "params": [
+   5,
+   0,
+   0
+  ],
+  "units": 10193,
+  "iters": 668008448
+ },
+ {
+  "name": "chase_dram",
+  "family": "probe_chase_dram",
+  "seed": 1,
+  "fn": 0,
+  "function": "chase",
+  "params": [
+   7,
+   0,
+   0
+  ],
+  "units": 1955,
+  "iters": 128122880
+ },
+ {
+  "name": "indirect_l2",
+  "family": "probe_indirect_l2",
+  "seed": 1,
+  "fn": 1,
+  "function": "indirect",
+  "params": [
+   2,
+   0,
+   0
+  ],
+  "units": 96289,
+  "iters": 6310395904
+ },
+ {
+  "name": "indirect_dram",
+  "family": "probe_indirect_dram",
+  "seed": 1,
+  "fn": 1,
+  "function": "indirect",
+  "params": [
+   7,
+   0,
+   1
+  ],
+  "units": 12647,
+  "iters": 828833792
+ },
+ {
+  "name": "triad_l2",
+  "family": "probe_triad_l2",
+  "seed": 1,
+  "fn": 2,
+  "function": "triad",
+  "params": [
+   2,
+   0,
+   0
+  ],
+  "units": 571505,
+  "iters": 2286020
+ },
+ {
+  "name": "triad_dram",
+  "family": "probe_triad_dram",
+  "seed": 1,
+  "fn": 2,
+  "function": "triad",
+  "params": [
+   7,
+   0,
+   0
+  ],
+  "units": 260,
+  "iters": 1040
+ },
+ {
+  "name": "stencil_7pt",
+  "family": "probe_stencil_7pt",
+  "seed": 1,
+  "fn": 3,
+  "function": "stencil",
+  "params": [
+   0,
+   0,
+   0
+  ],
+  "units": 1822,
+  "iters": 1822
+ },
+ {
+  "name": "stencil_19pt",
+  "family": "probe_stencil_19pt",
+  "seed": 1,
+  "fn": 3,
+  "function": "stencil",
+  "params": [
+   1,
+   1,
+   0
+  ],
+  "units": 244,
+  "iters": 244
+ },
+ {
+  "name": "store_stream",
+  "family": "probe_store_stream",
+  "seed": 1,
+  "fn": 4,
+  "function": "store",
+  "params": [
+   6,
+   0,
+   0
+  ],
+  "units": 108021,
+  "iters": 7079264256
+ },
+ {
+  "name": "store_sfence",
+  "family": "probe_store_sfence",
+  "seed": 1,
+  "fn": 4,
+  "function": "store",
+  "params": [
+   6,
+   0,
+   1
+  ],
+  "units": 89894,
+  "iters": 5891293184
+ },
+ {
+  "name": "tlb_4k",
+  "family": "probe_tlb_4k",
+  "seed": 1,
+  "fn": 5,
+  "function": "tlb",
+  "params": [
+   0,
+   0,
+   0
+  ],
+  "units": 35841,
+  "iters": 587218944
+ },
+ {
+  "name": "tlb_2m",
+  "family": "probe_tlb_2m",
+  "seed": 1,
+  "fn": 5,
+  "function": "tlb",
+  "params": [
+   2,
+   0,
+   0
+  ],
+  "units": 15983,
+  "iters": 261865472
+ },
+ {
+  "name": "tlb_64m",
+  "family": "probe_tlb_64m",
+  "seed": 1,
+  "fn": 5,
+  "function": "tlb",
+  "params": [
+   4,
+   0,
+   0
+  ],
+  "units": 578365,
+  "iters": 9475932160
+ },
+ {
+  "name": "heap_random",
+  "family": "probe_heap_random",
+  "seed": 1,
+  "fn": 6,
+  "function": "heap",
+  "params": [
+   5,
+   0,
+   0
+  ],
+  "units": 321568,
+  "iters": 1317142528
+ },
+ {
+  "name": "heap_sorted",
+  "family": "probe_heap_sorted",
+  "seed": 1,
+  "fn": 6,
+  "function": "heap",
+  "params": [
+   5,
+   1,
+   0
+  ],
+  "units": 149006,
+  "iters": 610328576
+ },
+ {
+  "name": "search_narrow",
+  "family": "probe_search_narrow",
+  "seed": 1,
+  "fn": 7,
+  "function": "search",
+  "params": [
+   1,
+   0,
+   0
+  ],
+  "units": 89259,
+  "iters": 5712576
+ },
+ {
+  "name": "search_full",
+  "family": "probe_search_full",
+  "seed": 1,
+  "fn": 7,
+  "function": "search",
+  "params": [
+   3,
+   3,
+   0
+  ],
+  "units": 961,
+  "iters": 61504
+ },
+ {
+  "name": "dispatch_entropy",
+  "family": "probe_dispatch_entropy",
+  "seed": 1,
+  "fn": 8,
+  "function": "dispatch",
+  "params": [
+   0,
+   0,
+   1
+  ],
+  "units": 14982,
+  "iters": 981860352
+ },
+ {
+  "name": "dispatch_predictable",
+  "family": "probe_dispatch_predictable",
+  "seed": 1,
+  "fn": 8,
+  "function": "dispatch",
+  "params": [
+   0,
+   3,
+   0
+  ],
+  "units": 64903,
+  "iters": 4253483008
+ },
+ {
+  "name": "tt_independent",
+  "family": "probe_tt_independent",
+  "seed": 1,
+  "fn": 9,
+  "function": "tt",
+  "params": [
+   5,
+   0,
+   0
+  ],
+  "units": 53924,
+  "iters": 883490816
+ },
+ {
+  "name": "tt_chained",
+  "family": "probe_tt_chained",
+  "seed": 1,
+  "fn": 9,
+  "function": "tt",
+  "params": [
+   5,
+   1,
+   1
+  ],
+  "units": 9592,
+  "iters": 157155328
+ },
+ {
+  "name": "fma_scalar",
+  "family": "probe_fma_scalar",
+  "seed": 1,
+  "fn": 10,
+  "function": "fma",
+  "params": [
+   0,
+   0,
+   0
+  ],
+  "units": 913026,
+  "iters": 3739754496
+ },
+ {
+  "name": "fma_256",
+  "family": "probe_fma_256",
+  "seed": 1,
+  "fn": 10,
+  "function": "fma",
+  "params": [
+   2,
+   1,
+   0
+  ],
+  "units": 751064,
+  "iters": 3076358144
+ },
+ {
+  "name": "energy_fma",
+  "family": "probe_energy_fma",
+  "seed": 1,
+  "fn": 11,
+  "function": "energy",
+  "params": [
+   5,
+   0,
+   0
+  ],
+  "units": 115020,
+  "iters": 1884487680
+ },
+ {
+  "name": "energy_sqrt",
+  "family": "probe_energy_sqrt",
+  "seed": 1,
+  "fn": 11,
+  "function": "energy",
+  "params": [
+   5,
+   1,
+   0
+  ],
+  "units": 105082,
+  "iters": 1721663488
+ },
+ {
+  "name": "energy_div",
+  "family": "probe_energy_div",
+  "seed": 1,
+  "fn": 11,
+  "function": "energy",
+  "params": [
+   5,
+   2,
+   0
+  ],
+  "units": 111428,
+  "iters": 1825636352
+ },
+ {
+  "name": "stream_l2",
+  "family": "probe_stream_l2",
+  "seed": 1,
+  "fn": 12,
+  "function": "stream",
+  "params": [
+   3,
+   0,
+   0
+  ],
+  "units": 245161,
+  "iters": 16066871296
+ },
+ {
+  "name": "stream_dram",
+  "family": "probe_stream_dram",
+  "seed": 1,
+  "fn": 12,
+  "function": "stream",
+  "params": [
+   6,
+   0,
+   0
+  ],
+  "units": 268966,
+  "iters": 17626955776
+ },
+ {
+  "name": "copy_l2",
+  "family": "probe_copy_l2",
+  "seed": 1,
+  "fn": 13,
+  "function": "copy",
+  "params": [
+   3,
+   0,
+   0
+  ],
+  "units": 547699,
+  "iters": 35894001664
+ },
+ {
+  "name": "copy_dram",
+  "family": "probe_copy_dram",
+  "seed": 1,
+  "fn": 13,
+  "function": "copy",
+  "params": [
+   6,
+   0,
+   0
+  ],
+  "units": 238003,
+  "iters": 15597764608
+ },
+ {
+  "name": "rand_store_dram",
+  "family": "probe_rand_store_dram",
+  "seed": 1,
+  "fn": 14,
+  "function": "rand_store",
+  "params": [
+   6,
+   0,
+   0
+  ],
+  "units": 122759,
+  "iters": 2011283456
+ },
+ {
+  "name": "rand_store_window",
+  "family": "probe_rand_store_window",
+  "seed": 1,
+  "fn": 14,
+  "function": "rand_store",
+  "params": [
+   6,
+   1,
+   0
+  ],
+  "units": 117889,
+  "iters": 1931493376
+ },
+ {
+  "name": "branch_50",
+  "family": "probe_branch_50",
+  "seed": 1,
+  "fn": 15,
+  "function": "branch",
+  "params": [
+   0,
+   0,
+   0
+  ],
+  "units": 182395,
+  "iters": 11953438720
+ },
+ {
+  "name": "branch_skew",
+  "family": "probe_branch_skew",
+  "seed": 1,
+  "fn": 15,
+  "function": "branch",
+  "params": [
+   0,
+   1,
+   0
+  ],
+  "units": 163307,
+  "iters": 10702487552
+ },
+ {
+  "name": "branch_predictable",
+  "family": "probe_branch_predictable",
+  "seed": 1,
+  "fn": 15,
+  "function": "branch",
+  "params": [
+   0,
+   2,
+   0
+  ],
+  "units": 186574,
+  "iters": 12227313664
+ },
+ {
+  "name": "int_chain_lcg",
+  "family": "probe_int_chain_lcg",
+  "seed": 1,
+  "fn": 16,
+  "function": "int_chain",
+  "params": [
+   0,
+   0,
+   0
+  ],
+  "units": 185414,
+  "iters": 12151291904
+ },
+ {
+  "name": "int_chain_xor",
+  "family": "probe_int_chain_xor",
+  "seed": 1,
+  "fn": 16,
+  "function": "int_chain",
+  "params": [
+   0,
+   1,
+   0
+  ],
+  "units": 155074,
+  "iters": 10162929664
+ },
+ {
+  "name": "bitscan_pop",
+  "family": "probe_bitscan_pop",
+  "seed": 1,
+  "fn": 17,
+  "function": "bitscan",
+  "params": [
+   5,
+   0,
+   0
+  ],
+  "units": 791776,
+  "iters": 12972457984
+ },
+ {
+  "name": "bitscan_ctz",
+  "family": "probe_bitscan_ctz",
+  "seed": 1,
+  "fn": 17,
+  "function": "bitscan",
+  "params": [
+   5,
+   1,
+   0
+  ],
+  "units": 432517,
+  "iters": 7086358528
+ },
+ {
+  "name": "simd_int_add",
+  "family": "probe_simd_int_add",
+  "seed": 1,
+  "fn": 18,
+  "function": "simd_int",
+  "params": [
+   5,
+   0,
+   0
+  ],
+  "units": 1340737,
+  "iters": 87866540032
+ },
+ {
+  "name": "simd_int_xor",
+  "family": "probe_simd_int_xor",
+  "seed": 1,
+  "fn": 18,
+  "function": "simd_int",
+  "params": [
+   5,
+   1,
+   0
+  ],
+  "units": 910968,
+  "iters": 59701198848
+ },
+ {
+  "name": "stride_4",
+  "family": "probe_stride_4",
+  "seed": 1,
+  "fn": 19,
+  "function": "stride",
+  "params": [
+   5,
+   1,
+   0
+  ],
+  "units": 1795512,
+  "iters": 29417668608
+ },
+ {
+  "name": "stride_64",
+  "family": "probe_stride_64",
+  "seed": 1,
+  "fn": 19,
+  "function": "stride",
+  "params": [
+   5,
+   2,
+   0
+  ],
+  "units": 753736,
+  "iters": 12349210624
+ }
+]

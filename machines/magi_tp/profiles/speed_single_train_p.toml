@@ -1,0 +1,43 @@
+schema_version = 2
+name = "speed_single_train_p"
+
+[workload]
+kind = "speed"
+parallel = "single"
+copies = 1
+threads = 1
+
+[run]
+size = "train"
+tune = "base"
+affinity = [0]
+repeats = 3
+timeout_s = 3600
+
+[perf]
+groups = [
+  "base",
+  "tlb_load",
+  "tlb_walk",
+  "cache_l1",
+  "cache_llc",
+  "branch_inst",
+  "branch_miss",
+  "stall_cycles",
+  "stall_resource",
+  "l2_demand",
+  "l2_miss",
+  "memory_inst",
+  "memory_level",
+  "frontend_stalls",
+  "frontend_uops",
+  "fp_scalar",
+  "fp_128b",
+  "fp_256b",
+  "system",
+]
+interval_ms = 100
+
+[validation]
+valid_pct = 99.0
+warn_pct = 90.0

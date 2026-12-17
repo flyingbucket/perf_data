@@ -109,6 +109,35 @@ def collect(options: CollectOptions) -> list[CollectionSummary]:
         profile.run.tune,
     )
     commands = _check_commands(bundle, options.bench, invoke(prepared, options.machine))
+    return _run_collection(options, bundle, groups, commands, None, allow_correctness=True)
+
+
+def collect_commands(
+    options: CollectOptions, commands: list[SpecCommand]
+) -> list[CollectionSummary]:
+    """Collect with caller-supplied commands (microbenchmarks).
+
+    Same event groups, profile schema, validation, slot scheduling, repeats,
+    meta and indexing as collect(); only the specinvoke command source is
+    replaced. SPEC correctness pre-run is skipped (no reference outputs).
+    """
+    bundle = load_bundle(options.machine, options.profile, options.config, options.root)
+    if options.affinity is not None:
+        bundle = _override_affinity(bundle, options.affinity)
+    groups = _select_groups(bundle, options.groups)
+    _check_affinity(bundle, groups)
+    commands = _check_commands(bundle, options.bench, commands)
+    return _run_collection(options, bundle, groups, commands, None, allow_correctness=False)
+
+
+def _run_collection(
+    options: CollectOptions,
+    bundle: ConfigBundle,
+    groups: list[str],
+    commands: list[SpecCommand],
+    correctness: dict | None,
+    allow_correctness: bool = False,
+) -> list[CollectionSummary]:
     batch_id = _batch_id()
 
     plan = _plan(options, bundle, groups, commands, batch_id)
@@ -125,12 +154,11 @@ def collect(options: CollectOptions) -> list[CollectionSummary]:
         if static_file is not None:
             print(f"static    {static_file}")
 
-    correctness = None
-    if not options.skip_correctness:
+    if allow_correctness and not options.skip_correctness:
         correctness = _correctness_check(options, bundle, commands)
 
     summaries: list[CollectionSummary] = []
-    repeats = options.repeats or profile.run.repeats
+    repeats = options.repeats or bundle.profile.run.repeats
     if options.affinity is not None:
         return _collect_parallel(
             options, bundle, groups, commands, batch_id, correctness, repeats
