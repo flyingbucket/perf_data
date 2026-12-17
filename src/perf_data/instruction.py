@@ -223,7 +223,12 @@ def _measure(
                 # Check the committed exit snapshot before counting a run as reusable.
                 entry["blocks"] = sum(1 for _ in intervals(raw, channels))
                 entry["raw_bytes"] = raw.stat().st_size
-                write_json(attempt / "receipt.json", receipt)
+                # Persist counts before publishing their checkpoint across a power loss.
+                with raw.open("rb") as trace:
+                    os.fsync(trace.fileno())
+                write_json(attempt / "receipt.json", receipt, durable=True)
+                if not force and not previous.get("complete"):
+                    write_json(pointer, receipt, durable=True)
             for check in checks:
                 relocated = _slot_command(check, prepared, cwd)
                 rc = _run(relocated, [], timeout, env, attempt)
@@ -238,8 +243,8 @@ def _measure(
         receipt["reason"] = str(exc)
     finally:
         receipt["finished"] = utc_now()
-        write_json(attempt / "receipt.json", receipt)
-    write_json(base / group / "current.json", receipt)
+        write_json(attempt / "receipt.json", receipt, durable=True)
+    write_json(base / group / "current.json", receipt, durable=True)
 
 
 def _publish(base, plan, groups):
