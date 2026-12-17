@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Collect and export the 18 prepared Magi TP ref invocations on two physical P cores.
+# Collect on the original two P cores, scheduling one SPEC workload at a time.
 set -euo pipefail
 run=20261217T112921Z-tp-ref12
 [[ "$(hostname)" == MAGI-tp && -x .venv/bin/perf-data ]]
@@ -7,7 +7,8 @@ logs="$PWD/artifact_cicd/$run"
 mkdir -p "$logs"
 exec > >(tee -a "$logs/script.log") 2>&1
 trap 'rc=$?; date -u +%FT%TZ > "$logs/finished"; echo "$rc" > "$logs/exit-code"' EXIT
-date -u +%FT%TZ > "$logs/started"
+if [[ ! -s "$logs/started" ]]; then date -u +%FT%TZ > "$logs/started"; fi
+date -u +%FT%TZ >> "$logs/attempts"
 git rev-parse HEAD > "$logs/commit"
 cp "$0" "$logs/task.sh"
 lane() {
@@ -21,14 +22,8 @@ lane() {
         cat "$logs/$bench.log"
     done
 }
-lane 0 503.bwaves_r 502.gcc_r &
-first=$!
-lane 2 557.xz_r 500.perlbench_r 525.x264_r &
-second=$!
-rc=0
-wait "$first" || rc=1
-wait "$second" || rc=1
-((rc == 0))
+lane 0 503.bwaves_r 502.gcc_r
+lane 2 557.xz_r 500.perlbench_r 525.x264_r
 reports=()
 for bench in 500.perlbench_r 502.gcc_r 503.bwaves_r 525.x264_r 557.xz_r; do
     report=$(sed -n 's/^\(\/.*\/coverage\.json\): .*/\1/p' "$logs/$bench.log")

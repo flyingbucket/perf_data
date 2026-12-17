@@ -80,6 +80,15 @@ def package(manifest, results, stage):
         "original model rows; supplementary counts projected by normalized retired instructions, linear within measured blocks, integer totals conserved"
     )
     manifest["alignment"] = "perfcount_x86_sample_index"
+    audit = worker.LOG / "reboot-audit.json"
+    if worker.MACHINE == "magi_tp" and audit.is_file():
+        manifest["reboot_audit"] = "source/reboot-audit.json"
+        (stage / "source").mkdir(exist_ok=True)
+        shutil.copyfile(audit, stage / manifest["reboot_audit"])
+        manifest["scheduling"] = (
+            "Model traces marked verified in the reboot audit were collected with two P-core lanes. "
+            "After the reboot all remaining runs were serialized on their original P cores."
+        )
     for run in manifest["runs"]:
         plan = run["plan"]
         bench = plan["benchmark"]
@@ -195,7 +204,8 @@ def main():
     worker.setup()
     manifest = read_json(BASELINE / "manifest.json")
     queues = schedule(manifest)
-    with ThreadPoolExecutor(len(queues)) as pool:
+    workers = 1 if worker.MACHINE == "magi_tp" else len(queues)
+    with ThreadPoolExecutor(workers) as pool:
         futures = [
             pool.submit(collect_lane, cpu, tasks) for cpu, tasks in queues.items()
         ]
