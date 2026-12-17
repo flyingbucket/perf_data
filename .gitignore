@@ -12,3 +12,6 @@ __pycache__/
 
 # runcpu keeps a backup of the spec config next to the original
 *.cfg.[0-9]*
+
+# Remote run scripts keep their logs outside version control
+artifact_cicd/
