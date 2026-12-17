@@ -229,26 +229,11 @@ def main() -> None:
 
         collected, invalid_dirs = _existing_runs(args.machine, bench, spec["config"])
         missing = [g for g in groups if g not in collected]
-        if not missing:
-            durations = [
-                json.loads((collected[g] / "meta.json").read_text())["timing"][
-                    "duration_s"
-                ]
-                for g in sorted(collected)
-            ]
-            return {
-                "idx": i,
-                "family": c["family"],
-                "bench": bench,
-                "argv": cmd.argv,
-                "durations_s": durations,
-                "statuses": [],
-                "run_dirs": [],
-                "groups_now": [],
-                "groups_existing": sorted(collected),
-                "gate": "existing",
-                "out_of_gate": not all(5.0 <= d <= 60.0 for d in durations),
-            }
+        durations = [
+            json.loads((collected[g] / "meta.json").read_text())["timing"]["duration_s"]
+            for g in groups
+            if g in collected
+        ]
         for rd in invalid_dirs:
             try:
                 g = json.loads((rd / "meta.json").read_text())["perf"]["event_group"]
@@ -257,37 +242,37 @@ def main() -> None:
             if g in missing:
                 shutil.rmtree(rd, ignore_errors=True)
 
-        opts = CollectOptions(
-            machine=args.machine,
-            profile=spec["profile"],
-            config=spec["config"],
-            bench=bench,
-            repeats=1,
-            groups=missing,
-            affinity=_worker_cores(pool),
-            skip_correctness=True,
-            keep_going=True,
-            root=ROOT,
-        )
-        sums = collect_commands(opts, [cmd])
-        if (wd / spec["artifact"]).exists():
-            for sm in sums:
-                shutil.copy(wd / spec["artifact"], sm.run_dir / spec["artifact"])
-        durs = [s.duration_s for s in sums]
-        ok = (
-            bool(sums)
-            and all(s.status == "valid" for s in sums)
-            and all(5.0 <= d <= 60.0 for d in durs)
-        )
+        sums = []
+        if missing:
+            opts = CollectOptions(
+                machine=args.machine,
+                profile=spec["profile"],
+                config=spec["config"],
+                bench=bench,
+                repeats=1,
+                groups=missing,
+                affinity=_worker_cores(pool),
+                skip_correctness=True,
+                keep_going=True,
+                root=ROOT,
+            )
+            sums = collect_commands(opts, [cmd])
+            if (wd / spec["artifact"]).exists():
+                for sm in sums:
+                    shutil.copy(wd / spec["artifact"], sm.run_dir / spec["artifact"])
+        durations.extend(s.duration_s for s in sums)
+        ok = len(sums) == len(missing) and all(s.status == "valid" for s in sums)
+        gate = "valid" if missing else "existing"
         return {
             "idx": i,
             "family": c["family"],
             "bench": bench,
             "argv": cmd.argv,
-            "durations_s": durs,
+            "durations_s": durations,
             "statuses": [s.status for s in sums],
             "run_dirs": [str(s.run_dir) for s in sums],
-            "gate": "valid" if ok else "invalid",
+            "gate": gate if ok else "invalid",
+            "out_of_gate": not all(5.0 <= d <= 60.0 for d in durations),
             "groups_now": missing,
             "groups_existing": sorted(collected),
         }

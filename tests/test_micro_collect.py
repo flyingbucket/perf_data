@@ -148,3 +148,75 @@ def test_worker_cores_stay_unique_when_config_indices_collide(tmp_path):
     assert all(first == second for first, second in got.values())
     cores = [first[0] for first, _second in got.values()]
     assert len(set(cores)) == len(pool)
+
+
+def test_duration_warning_survives_partial_and_full_reuse(tmp_path, monkeypatch):
+    import importlib.util
+    import sys
+    from types import SimpleNamespace
+
+    spec = importlib.util.spec_from_file_location(
+        "cm_report",
+        Path(__file__).resolve().parents[1] / "scripts" / "collect_micros.py",
+    )
+    cm = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cm)
+    monkeypatch.setattr(cm, "MICRO", tmp_path)
+    monkeypatch.setattr(cm, "ROOT", tmp_path)
+    monkeypatch.setattr(
+        cm, "build_binaries", lambda names: {names[0]: tmp_path / names[0]}
+    )
+    monkeypatch.setattr(cm, "_profile_run", lambda *_: (["base", "cache"], [0]))
+    (tmp_path / "configs.json").write_text(
+        '[{"family":"hybrid_r","seed":1,"segments":[]}]'
+    )
+    calls = []
+
+    def collect(opts, commands):
+        calls.append(opts.groups)
+        results = []
+        for group in opts.groups:
+            duration = 61 if group == "base" else 5
+            status = "invalid" if group == "bad" else "valid"
+            rd = (
+                tmp_path
+                / "data/raw"
+                / opts.machine
+                / opts.config
+                / opts.bench
+                / "micro"
+                / group
+            )
+            rd.mkdir(parents=True)
+            (rd / "meta.json").write_text(
+                json.dumps(
+                    {
+                        "status": status,
+                        "perf": {"event_group": group},
+                        "timing": {"duration_s": duration},
+                    }
+                )
+            )
+            results.append(
+                SimpleNamespace(duration_s=duration, run_dir=rd, status=status)
+            )
+        return results
+
+    monkeypatch.setattr(cm, "collect_commands", collect)
+    for groups, gate, warning in [
+        ("base", "valid", True),
+        ("base,cache", "valid", True),
+        ("base,cache", "existing", True),
+        ("cache", "existing", False),
+        ("bad", "invalid", False),
+    ]:
+        monkeypatch.setattr(
+            sys, "argv", ["collect_micros.py", "--hybrid", "--groups", groups]
+        )
+        cm.main()
+        report = json.loads(
+            (tmp_path / "collection_report_hybrid_magi_desktop.json").read_text()
+        )
+        result = report["results"][0]
+        assert (result["gate"], result["out_of_gate"]) == (gate, warning)
+    assert calls == [["base"], ["cache"], ["bad"]]

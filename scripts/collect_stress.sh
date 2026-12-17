@@ -41,8 +41,8 @@ echo "  rm -rf data/raw/$MACHINE/hybrid_microbench"
 echo "  rm -rf data/raw/$MACHINE/stress_probe"
 echo "  rm -f data/processed/$MACHINE/*_cfg*_micro.parquet"
 echo "  rm -f data/processed/$MACHINE/probe_*_r_micro.parquet"
-echo "  rm -f benchmark/micros/collection_report_*.json"
-echo "  rm -f benchmark/micros_hybrid/collection_report_*.json"
+echo "  rm -f benchmark/micros/collection_report_${MACHINE}.json benchmark/micros/collection_report_*_${MACHINE}.json"
+echo "  rm -f benchmark/micros_hybrid/collection_report_${MACHINE}.json benchmark/micros_hybrid/collection_report_*_${MACHINE}.json"
 echo "collect:"
 echo "  uv run python scripts/collect_micros.py --machine $MACHINE --hybrid --workers $WORKERS"
 echo "  uv run python scripts/collect_micros.py --machine $MACHINE --probe  --workers $WORKERS"
@@ -61,8 +61,8 @@ rm -rf "data/raw/$MACHINE/hybrid_microbench"
 rm -rf "data/raw/$MACHINE/stress_probe"
 rm -f "data/processed/$MACHINE"/*_cfg*_micro.parquet
 rm -f "data/processed/$MACHINE"/probe_*_r_micro.parquet
-rm -f benchmark/micros/collection_report_*.json
-rm -f benchmark/micros_hybrid/collection_report_*.json
+rm -f benchmark/micros/collection_report_"$MACHINE".json benchmark/micros/collection_report_*_"$MACHINE".json
+rm -f benchmark/micros_hybrid/collection_report_"$MACHINE".json benchmark/micros_hybrid/collection_report_*_"$MACHINE".json
 
 echo ">>> hybrid corpus ($(python3 -c 'import json;print(len(json.load(open("benchmark/micros_hybrid/configs.json"))))') configs x $NGROUPS groups)"
 uv run python scripts/collect_micros.py --machine "$MACHINE" --hybrid \
