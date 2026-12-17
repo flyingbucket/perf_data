@@ -39,7 +39,16 @@ static const struct event {
     {"l1_dcache_load_misses", PERF_TYPE_HW_CACHE,
      PERF_COUNT_HW_CACHE_L1D | (1ULL << 16)},
     {"dtlb_load_misses", PERF_TYPE_HW_CACHE,
-     PERF_COUNT_HW_CACHE_DTLB | (1ULL << 16)}};
+     PERF_COUNT_HW_CACHE_DTLB | (1ULL << 16)},
+    {"cache_references", PERF_TYPE_HARDWARE, PERF_COUNT_HW_CACHE_REFERENCES},
+    {"cache_misses", PERF_TYPE_HARDWARE, PERF_COUNT_HW_CACHE_MISSES},
+    {"l1_icache_load_misses", PERF_TYPE_HW_CACHE,
+     PERF_COUNT_HW_CACHE_L1I | (1ULL << 16)},
+    {"itlb_load_misses", PERF_TYPE_HW_CACHE,
+     PERF_COUNT_HW_CACHE_ITLB | (1ULL << 16)},
+    {"dtlb_loads", PERF_TYPE_HW_CACHE, PERF_COUNT_HW_CACHE_DTLB},
+    {"cycles", PERF_TYPE_HARDWARE, PERF_COUNT_HW_CPU_CYCLES},
+    {"ref_cycles", PERF_TYPE_HARDWARE, PERF_COUNT_HW_REF_CPU_CYCLES}};
 
 static void emit(FILE *out, const char *kind, unsigned tid,
                  const struct group_read *g, int n) {
@@ -134,7 +143,7 @@ int main(int argc, char **argv) {
     fail("stop workload");
   for (int i = 0; i < n; ++i) {
     const struct event *event = NULL;
-    for (int j = 0; j < MAX_EVENTS; ++j)
+    for (size_t j = 0; j < sizeof(events) / sizeof(events[0]); ++j)
       if (!strcmp(argv[5 + i], events[j].name))
         event = &events[j];
     if (!event)

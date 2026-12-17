@@ -12,7 +12,7 @@ from pathlib import Path
 
 from perf_data import spec
 from perf_data.config import load_profile, load_machine
-from perf_data.instruction import SOURCE, _measure, _policy, _publish
+from perf_data.instruction import SOURCE, _complete, _measure, _policy, _publish
 from perf_data.instruction_trace import CHANNELS, export_curve
 from perf_data.static import ensure_static, static_path
 from perf_data.util import read_json, write_json
@@ -20,9 +20,11 @@ from perf_data.util import read_json, write_json
 ROOT = Path.cwd()
 RUN = sys.argv[1]
 LOG = ROOT / "artifact_cicd" / RUN
-MACHINE = "magi_desktop"
+MACHINE = os.environ.get("PERF_TASK_MACHINE", "magi_desktop")
 CONFIG = "gcc16_native_base"
-PROFILE = "rate_single_ref_generic"
+PROFILE = (
+    "rate_single_ref_generic_p" if MACHINE == "magi_tp" else "rate_single_ref_generic"
+)
 BENCHES = ["500.perlbench_r", "502.gcc_r", "503.bwaves_r", "525.x264_r", "557.xz_r"]
 cpu_count = 8
 profile = load_profile(MACHINE, PROFILE)
@@ -35,9 +37,9 @@ def setup():
         Path(
             f"/sys/devices/system/cpu/cpu{i}/topology/thread_siblings_list"
         ).read_text()
-        for i in range(cpu_count)
+        for i in ((0, 2) if MACHINE == "magi_tp" else range(cpu_count))
     ]
-    assert len(set(sibling_lists)) == cpu_count
+    assert len(set(sibling_lists)) == len(sibling_lists)
     subprocess.run(["cc", "-std=c11", "-O2", SOURCE, "-o", sampler], check=True)
     ensure_static(load_machine(MACHINE), MACHINE, ROOT)
     for bench in BENCHES:
@@ -83,24 +85,29 @@ def setup():
         contexts[bench] = (prepared, cmds, mapped, plan)
 
 
-def measure(condition, task, cpu):
+def measure(condition, task, cpu, *, group="model", channels=CHANNELS):
     bench, indices = task
     prepared, commands, checks, _plan = contexts[bench]
     base = ROOT / "data/instruction_trials" / RUN / condition / bench / str(indices[0])
-    (base / "model").mkdir(parents=True, exist_ok=True)
+    (base / group).mkdir(parents=True, exist_ok=True)
     meta = base / "measurement.json"
     if meta.exists():
         saved = read_json(meta)
-        if saved["cpu"] == cpu and (base / "model/current.json").exists():
+        if saved["cpu"] == cpu and _complete(base, group, len(indices)):
+            current = read_json(base / group / "current.json")
+            if current["channels"] != list(channels):
+                raise ValueError(f"channel mismatch in {base}")
             return saved
     start = time.time()
     print(condition, "start", bench, indices, "cpu", cpu, flush=True)
     _measure(
         base,
-        "model",
-        list(CHANNELS),
+        group,
+        list(channels),
         cpu,
-        0,
+        int(Path("/sys/devices/cpu_core/type").read_text())
+        if MACHINE == "magi_tp"
+        else 0,
         sampler,
         prepared,
         [commands[i] for i in indices],
@@ -108,7 +115,7 @@ def measure(condition, task, cpu):
         profile,
         False,
     )
-    receipt = read_json(base / "model/current.json")
+    receipt = read_json(base / group / "current.json")
     if not receipt["complete"] or receipt["output_check"] != "passed":
         raise RuntimeError((condition, bench, indices, receipt.get("reason")))
     result = {

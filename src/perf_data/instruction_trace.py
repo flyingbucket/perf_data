@@ -72,14 +72,21 @@ def instruction_blocks(path: Path, channels: list[str]):
         yield block
 
 
-def export_curve(traces: list[tuple[Path, list[str]]], path: Path) -> dict:
+def export_curve(
+    traces: list[tuple[Path, list[str]]], path: Path, *, channels=CHANNELS
+) -> dict:
     """PerfCount sample-index outer alignment. Preserve unavailable cells as null."""
     path.parent.mkdir(parents=True, exist_ok=True)
     instructions = []
     complete = True
     with path.open("w", newline="") as out:
         writer = csv.DictWriter(
-            out, fieldnames=["sample_index", "instructions", *CHANNELS]
+            out,
+            fieldnames=[
+                "sample_index",
+                "instructions",
+                *("cpu_cycles" if c == "cycles" else c for c in channels),
+            ],
         )
         writer.writeheader()
         streams = [instruction_blocks(src, channels) for src, channels in traces]
@@ -89,7 +96,9 @@ def export_curve(traces: list[tuple[Path, list[str]]], path: Path) -> dict:
                 if block is not None:
                     row.setdefault("instructions", block["instructions"])
                     row.update({k: v for k, v in block.items() if k != "instructions"})
-            complete &= all(k in row for k in CHANNELS) and None not in blocks
+            complete &= all(k in row for k in channels) and None not in blocks
+            if "cycles" in row:
+                row["cpu_cycles"] = row.pop("cycles")
             instructions.append(row["instructions"])
             writer.writerow(row)
 
