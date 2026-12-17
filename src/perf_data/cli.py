@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 from pathlib import Path
 
@@ -31,8 +32,13 @@ def main(argv: list[str] | None = None) -> int:
             return _run_action(args, "build")
         if args.command == "prepare":
             return _run_action(args, "runsetup")
-        if args.command == "collect":
+        if args.command in {"collect", "collect-stat"}:
             return _collect(args)
+        if args.command == "export-instructions":
+            from .instruction_export import export_dataset
+
+            export_dataset(args.coverage, args.output)
+            return 0
         if args.command == "validate":
             return _validate(args)
         if args.command == "index":
@@ -43,7 +49,13 @@ def main(argv: list[str] | None = None) -> int:
             return _list(args)
         if args.command == "detect-machine":
             return _detect_machine(args)
-    except (CollectError, spec.SpecError, FileNotFoundError, ValueError) as exc:
+    except (
+        CollectError,
+        spec.SpecError,
+        OSError,
+        subprocess.SubprocessError,
+        ValueError,
+    ) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     parser.error(f"unknown command: {args.command}")
@@ -70,40 +82,40 @@ def _parser() -> argparse.ArgumentParser:
         action = sub.add_parser(name, help=help_text)
         _spec_arguments(action)
 
-    collect_parser = sub.add_parser("collect", help="collect perf stat time series")
-    collect_parser.add_argument("--machine", required=True)
-    collect_parser.add_argument("--profile", required=True)
-    collect_parser.add_argument("--config", required=True)
-    collect_parser.add_argument("--bench", required=True)
-    collect_parser.add_argument(
-        "--repeat", type=int, default=None, help="override profile repeats"
+    collect_parser = sub.add_parser(
+        "collect", help="collect SPEC retired-instruction blocks"
     )
     collect_parser.add_argument(
-        "--group",
-        action="append",
-        default=None,
-        help="event group to collect; repeatable or comma-separated",
+        "--frequency-ghz", help="experiment frequency label, e.g. 4.2"
     )
     collect_parser.add_argument(
-        "--dry-run", action="store_true", help="print the plan only"
+        "--force", action="store_true", help="record a fresh attempt"
     )
     collect_parser.add_argument(
-        "--keep-going", action="store_true", help="continue after invalid runs"
-    )
-    collect_parser.add_argument(
-        "--skip-correctness",
+        "--check-complete",
         action="store_true",
-        help="skip the no-perf correctness run",
+        help="check reusable instruction traces",
     )
-    collect_parser.add_argument(
+    legacy = sub.add_parser(
+        "collect-stat", help="legacy wall-clock perf stat collector"
+    )
+    legacy.add_argument(
         "--with-system",
         action="store_true",
         help="sample system background state into system.csv",
     )
-    collect_parser.add_argument(
-        "--affinity",
-        default=None,
-        help="usable CPU pool for this benchmark's runs, e.g. 0,2,4-6",
+    collect_parser.set_defaults(with_system=False)
+    for collector in (collect_parser, legacy):
+        _collect_arguments(collector)
+
+    export = sub.add_parser(
+        "export-instructions", help="publish selected instruction runs for perf_pred"
+    )
+    export.add_argument(
+        "--output", type=Path, required=True, help="new dataset directory"
+    )
+    export.add_argument(
+        "coverage", nargs="+", type=Path, help="coverage.json files for one SPEC size"
     )
 
     validate_parser = sub.add_parser("validate", help="re-validate an existing run")
@@ -153,6 +165,38 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _collect_arguments(collect_parser: argparse.ArgumentParser) -> None:
+    collect_parser.add_argument("--machine", required=True)
+    collect_parser.add_argument("--profile", required=True)
+    collect_parser.add_argument("--config", required=True)
+    collect_parser.add_argument("--bench", required=True)
+    collect_parser.add_argument(
+        "--repeat", type=int, default=None, help="override profile repeats"
+    )
+    collect_parser.add_argument(
+        "--group",
+        action="append",
+        default=None,
+        help="event group to collect; repeatable or comma-separated",
+    )
+    collect_parser.add_argument(
+        "--dry-run", action="store_true", help="print the plan only"
+    )
+    collect_parser.add_argument(
+        "--keep-going", action="store_true", help="continue after invalid runs"
+    )
+    collect_parser.add_argument(
+        "--skip-correctness",
+        action="store_true",
+        help="skip SPEC output checks",
+    )
+    collect_parser.add_argument(
+        "--affinity",
+        default=None,
+        help="usable CPU pool for this benchmark's runs, e.g. 0,2,4-6",
+    )
+
+
 def _spec_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--machine", required=True)
     parser.add_argument("--config", required=True)
@@ -175,6 +219,7 @@ def _run_action(args: argparse.Namespace, action: str) -> int:
         args.tune,
         args.copies,
         args.threads,
+        repository=root,
     )
     log_dir = (
         root / "data" / "prepared" / args.machine / args.config / args.bench / args.size
@@ -204,10 +249,10 @@ def _run_action(args: argparse.Namespace, action: str) -> int:
     print(f"log: {log_path}")
     if action == "runsetup":
         run_dir = spec.find_run_dir(
-            args.machine, args.config, args.bench, args.size, args.tune
+            args.machine, args.config, args.bench, args.size, args.tune, repository=root
         )
         print(f"run dir: {run_dir}")
-        for command in spec.invoke(run_dir, args.machine):
+        for command in spec.invoke(run_dir, args.machine, repository=root):
             print(f"argv: {command.argv}")
             print(f"cwd:  {command.cwd}")
     return 0
@@ -232,6 +277,15 @@ def _collect(args: argparse.Namespace) -> int:
         affinity=parse_affinity(args.affinity) if args.affinity is not None else None,
         root=root,
     )
+    if args.command == "collect":
+        from .instruction import collect_instructions
+
+        return collect_instructions(
+            options,
+            frequency=args.frequency_ghz,
+            force=args.force,
+            check_only=args.check_complete,
+        )
     summaries = collect(options)
     if args.dry_run:
         return 0

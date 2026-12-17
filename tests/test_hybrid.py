@@ -119,13 +119,13 @@ def test_every_kernel_runs_fixed_work(tmp_path):
         assert doc["iters"] == SEG_ITEMS[fn]
 
 
-def test_collect_hybrid_run_valid(tmp_path):
+def test_collect_hybrid_run_valid(tmp_path, local_pmu_machine):
     _build("hybrid_kernel")
     (tmp_path / "machines").symlink_to(repo_root() / "machines")
     wd = tmp_path / "work"
     wd.mkdir()
     opts = CollectOptions(
-        machine="magi_desktop",
+        machine=local_pmu_machine,
         profile="micro_mem",
         config="hybrid_microbench",
         bench="hybrid_cfg000_r",

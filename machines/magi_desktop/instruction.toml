@@ -1,0 +1,4 @@
+[all]
+frequency_ghz = "4.8"
+[all.groups]
+model = ["branches", "branch_misses", "l1_dcache_loads", "l1_dcache_load_misses", "dtlb_load_misses"]

@@ -181,7 +181,7 @@ def test_cli_with_system_flag(monkeypatch) -> None:
         cli, "collect", lambda options: captured.append(options) or []
     )
     argv = [
-        "collect",
+        "collect-stat",
         "--machine",
         "fake",
         "--profile",
@@ -236,6 +236,7 @@ def _dry_run_options(tmp_path: Path, affinity: list[int], profile: str = "profil
 def test_affinity_override_reaches_plan(tmp_path: Path, monkeypatch) -> None:
     captured: list = []
     _patch_dry_run(monkeypatch, tmp_path, captured)
+    monkeypatch.setattr(collect_module, "_check_smt", lambda pool: None)
     collect_module.collect(_dry_run_options(tmp_path, [2, 3]))
     assert captured == [[2, 3]]
 
@@ -300,11 +301,11 @@ def test_collect_checks_smt_only_when_parallel(tmp_path: Path, monkeypatch) -> N
 
 
 def test_cli_affinity_flag(monkeypatch) -> None:
-    from perf_data import cli
+    from perf_data import cli, instruction
 
     captured: list[CollectOptions] = []
     monkeypatch.setattr(
-        cli, "collect", lambda options: captured.append(options) or []
+        instruction, "collect_instructions", lambda options, **kwargs: captured.append(options) or 0
     )
     argv = [
         "collect",

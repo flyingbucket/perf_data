@@ -10,6 +10,29 @@
 - 预测程序在其他硬件上的运行时间。
 - 研究硬件拓扑、频率、背景负载对程序行为的影响。
 
+## SPEC2017 退休指令采集
+
+`perf-data collect` 按 SPEC invocation 采集。每 10,000,000 条用户态退休指令同时读取一个 PMU 组，结束时读取尾段。Magi 的默认组一次读取 `perf_pred` 使用的五个通道。每个 size 有独立的命令清单，每个 repeat、事件组有独立的 SPEC 工作目录。该入口需要 Linux perf 权限和 C 编译器。
+
+已有准备目录时，可以直接采集：
+
+```bash
+uv run perf-data collect --machine magi_tp --config gcc16_native_base \
+  --profile rate_single_test_generic_p --bench 505.mcf_r --repeat 1
+```
+
+命令打印本次的 `coverage.json` 路径。将同一 size 选定的若干报告交付给下游：
+
+```bash
+uv run perf-data export-instructions --output data/delivery/test <coverage.json> [...]
+```
+
+导出目录中的 `curves/` 和 `machines/` 可直接传给 perf_pred。命令身份、采集条件、原始记录位置、可解码数和实际可配对数见 `manifest.json`。Magi 五个多命令 ref 的清单、批量采集、续采和新机器配置见[指令采集说明](docs/instruction-collection.md)。
+
+## 历史墙钟采集与数据格式
+
+以下章节说明 `collect-stat`、旧的多副本与微基准工作流，以及 `data/raw` 的索引和处理。新 SPEC 数据位于 `data/instruction`。
+
 ## 设计目标
 
 - **可复现**：同一配置、同一机器、同一采集参数能重建同一实验。
@@ -58,7 +81,7 @@ perf-data build      → runcpu --action=build → exe
 perf-data prepare    → runcpu --action=runsetup → specinvoke -n
         │
         ▼
-perf-data collect    → 绑核 + perf stat（--with-system 可选系统采样）
+perf-data collect-stat    → 绑核 + perf stat（--with-system 可选系统采样）
         │
         ▼
 perf-data validate   → 退出码、SPEC 输出、采样质量、亲和性
@@ -88,7 +111,7 @@ data/raw/<machine>/<spec_config>/<bench>/<size>/<run_id>/
 perf-data detect-machine [--write] [--static] [--dmi] [--memory-channels N]
 perf-data build    --machine <name> --config <cfg> --bench <bench> --size <size>
 perf-data prepare  --machine <name> --config <cfg> --bench <bench> --size <size>
-perf-data collect  --machine <name> --profile <profile> --bench <bench> --repeat N
+perf-data collect-stat  --machine <name> --profile <profile> --bench <bench> --repeat N
 perf-data validate --run-id <run_id>
 perf-data index
 perf-data export   --dataset-version <version>
@@ -293,7 +316,7 @@ uv run perf-data prepare \
   --tune base \
   --copies 1
 
-uv run perf-data collect \
+uv run perf-data collect-stat \
   --machine magi_tp \
   --profile rate_single_p \
   --config gcc16_native_base \

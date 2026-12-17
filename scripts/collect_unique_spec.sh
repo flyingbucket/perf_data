@@ -39,7 +39,7 @@
 #   the machine is detected by matching the host name in machines/*/machine.toml.
 #
 # Existing data:
-#   A benchmark is skipped when data/raw already holds valid single-copy or
+#   A benchmark is skipped when data/instruction already holds valid single-copy or
 #   single-thread runs for the selected size, every planned event group and
 #   repeat. Use --force to rebuild and recollect anyway.
 #
@@ -47,7 +47,7 @@
 #   MACHINE=... CONFIG=gcc16_native_base SIZE=ref TUNE=base
 #   REPEATS=1                  # default 1 for breadth; set 3 for variance
 #   REPEATS=                   # empty means use the profile repeats
-#   EVENT_GROUPS=...           # empty means all groups from the profile
+#   EVENT_GROUPS=...           # empty means all instruction.toml groups
 #   RATE_PROFILE=... SPEED_PROFILE=...
 #   JOBS=... CPUS=...          # parallel collection, see above
 
@@ -85,7 +85,6 @@ DRY_RUN=0
 SKIP_BUILD=0
 KEEP_GOING=0
 SKIP_CORRECTNESS=1
-BUILD_INDEX=1
 BUILD_ONLY=0
 LIST_ONLY=0
 FORCE=0
@@ -132,8 +131,8 @@ while [[ $# -gt 0 ]]; do
         --skip-build) SKIP_BUILD=1 ;;
         --keep-going) KEEP_GOING=1 ;;
         --with-correctness) SKIP_CORRECTNESS=0 ;;
-        --build-only) BUILD_ONLY=1; BUILD_INDEX=0 ;;
-        --no-index) BUILD_INDEX=0 ;;
+        --build-only) BUILD_ONLY=1 ;;
+        --no-index) : ;;
         --force) FORCE=1 ;;
         --machine) MACHINE="${2:-}"; shift ;;
         --machine=*) MACHINE="${1#*=}" ;;
@@ -243,34 +242,6 @@ if [[ "$rate_kind" != "rate" ]]; then
 fi
 if [[ "$speed_kind" != "speed" ]]; then
     echo "error: $SPEED_PROFILE is not a speed profile" >&2
-    exit 2
-fi
-
-validate_profile_groups() {
-    MACHINE="$MACHINE" RATE_PROFILE="$RATE_PROFILE" SPEED_PROFILE="$SPEED_PROFILE" \
-        uv run python - <<'PY'
-import os
-import sys
-import tomllib
-from pathlib import Path
-
-root = Path("machines") / os.environ["MACHINE"]
-bad = False
-for name in (os.environ["RATE_PROFILE"], os.environ["SPEED_PROFILE"]):
-    path = root / "profiles" / f"{name}.toml"
-    doc = tomllib.loads(path.read_text())
-    for group in doc["perf"]["groups"]:
-        if not (root / "events" / f"{group}.toml").is_file():
-            print(
-                f"error: profile {name} references missing event group {group}",
-                file=sys.stderr,
-            )
-            bad = True
-sys.exit(1 if bad else 0)
-PY
-}
-
-if ! validate_profile_groups; then
     exit 2
 fi
 
@@ -414,61 +385,17 @@ has_data() {
     [[ -d "$SPEC_ROOT/benchspec/CPU/$bench/data/$mode" ]]
 }
 
-# Succeeds when raw storage already has valid runs of the selected size for
-# every planned group and repeat. Profile name does not matter: workload shape
-# and event coverage do.
+# Only reuse complete instruction records of this invocation plan and condition.
 data_complete() {
-    local bench="$1" profile="$2"
-    local raw="data/raw/$MACHINE/$CONFIG/$bench/$SIZE"
-    [[ -d "$raw" ]] || return 1
-
-    BENCH="$bench" PROFILE="$profile" RAW="$raw" ROOT="$ROOT" \
-        MACHINE="$MACHINE" SIZE="$SIZE" REPEATS="$REPEATS" \
-        EVENT_GROUPS="$EVENT_GROUPS" \
-        uv run python - <<'PY'
-import json
-import os
-import sys
-import tomllib
-from pathlib import Path
-
-root = Path(os.environ["ROOT"])
-profile_path = root / "machines" / os.environ["MACHINE"] / "profiles" / (
-    os.environ["PROFILE"] + ".toml"
-)
-profile = tomllib.loads(profile_path.read_text())
-raw = Path(os.environ["RAW"])
-
-groups = [g.strip() for g in os.environ.get("EVENT_GROUPS", "").split(",") if g.strip()]
-if not groups:
-    groups = profile["perf"]["groups"]
-
-repeat_env = os.environ.get("REPEATS", "")
-repeats = int(repeat_env) if repeat_env else int(profile["run"]["repeats"])
-kind = profile["workload"]["kind"]
-size = os.environ["SIZE"]
-
-counts: dict[str, int] = {}
-for meta_path in raw.glob("*/meta.json"):
-    try:
-        meta = json.loads(meta_path.read_text())
-    except (OSError, json.JSONDecodeError):
-        continue
-    if meta.get("status") != "valid":
-        continue
-    if meta.get("spec", {}).get("size") != size:
-        continue
-    workload = meta.get("workload", {})
-    if workload.get("kind") != kind or workload.get("parallel") != "single":
-        continue
-    group = meta.get("perf", {}).get("event_group")
-    counts[group] = counts.get(group, 0) + 1
-
-complete = bool(groups) and repeats > 0 and all(
-    counts.get(group, 0) >= repeats for group in groups
-)
-sys.exit(0 if complete else 1)
-PY
+    local bench="$1" profile="$2" pool="$RATE_POOL"
+    [[ "$(kind_for "$bench")" == speed ]] && pool="$SPEED_POOL"
+    local args=(collect --check-complete --machine "$MACHINE" --config "$CONFIG" --bench "$bench" --profile "$profile")
+    [[ -n "$pool" ]] && args+=(--affinity "$pool")
+    [[ -n "$REPEATS" ]] && args+=(--repeat "$REPEATS")
+    [[ -n "$EVENT_GROUPS" ]] && args+=(--group "$EVENT_GROUPS")
+    [[ -n "${FREQUENCY_GHZ:-}" ]] && args+=(--frequency-ghz "$FREQUENCY_GHZ")
+    [[ $SKIP_CORRECTNESS -eq 1 ]] && args+=(--skip-correctness)
+    perf_data "${args[@]}" >/dev/null 2>&1
 }
 
 selected() {
@@ -484,6 +411,7 @@ print_list() {
     printf '%-24s %-6s %-6s %-6s %s\n' benchmark kind size have profile
     local bench have
     for bench in "${BENCHMARKS[@]}"; do
+        selected "$bench" || continue
         if has_data "$bench"; then
             if data_complete "$bench" "$(profile_for "$bench")"; then
                 have=yes
@@ -541,7 +469,7 @@ perf-data unique SPEC collection
   config     $CONFIG
   size/tune  $SIZE / $TUNE
   repeats    ${REPEATS:-profile default}
-  groups     ${EVENT_GROUPS:-profile default}
+  groups     ${EVENT_GROUPS:-instruction.toml default}
   profiles   $RATE_PROFILE $SPEED_PROFILE
   benchmarks ${#ACTIVE[@]} active, ${#SKIPPED[@]} already complete
   dry run    $DRY_RUN
@@ -611,7 +539,7 @@ for bench in "${ACTIVE[@]}"; do
     fi
 
     printf '\n==> prepare %s (%s, %s)\n' "$bench" "$kind" "$SIZE"
-    if ! perf_data prepare \
+    if [[ $DRY_RUN -eq 0 ]] && ! perf_data prepare \
         --machine "$MACHINE" \
         --config "$CONFIG" \
         --bench "$bench" \
@@ -632,6 +560,8 @@ for bench in "${ACTIVE[@]}"; do
         --config "$CONFIG"
         --bench "$bench"
     )
+    [[ $FORCE -eq 1 ]] && args+=(--force)
+    [[ -n "${FREQUENCY_GHZ:-}" ]] && args+=(--frequency-ghz "$FREQUENCY_GHZ")
     [[ -n "$REPEATS" ]] && args+=(--repeat "$REPEATS")
     [[ -n "$EVENT_GROUPS" ]] && args+=(--group "$EVENT_GROUPS")
     [[ $DRY_RUN -eq 1 ]] && args+=(--dry-run)
@@ -656,12 +586,5 @@ if [[ ${#FAILED[@]} -gt 0 ]]; then
     printf '  %s\n' "${!FAILED[@]}" | sort
 fi
 
-if [[ $BUILD_INDEX -eq 1 ]]; then
-    printf '\n==> rebuild index\n'
-    perf_data index
-
-    printf '\n==> rebuild summary\n'
-    perf_data summary
-fi
-
 printf '\ndone\n'
+[[ ${#FAILED[@]} -eq 0 ]]

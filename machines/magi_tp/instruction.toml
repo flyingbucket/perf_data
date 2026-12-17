@@ -1,0 +1,5 @@
+# Experiment label for the P-core corpus. The collector also records cpufreq policy.
+[p]
+frequency_ghz = "4.2"
+[p.groups]
+model = ["branches", "branch_misses", "l1_dcache_loads", "l1_dcache_load_misses", "dtlb_load_misses"]

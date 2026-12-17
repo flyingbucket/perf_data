@@ -1,5 +1,8 @@
 # perf-data 子命令
 
+当前 SPEC 指令块入口为 `perf-data collect` 和 `perf-data export-instructions`，见[指令采集说明](instruction-collection.md)。下文中的 `collect-stat` 用于历史墙钟数据。
+
+
 统一入口：
 
 ```bash
@@ -261,7 +264,7 @@ uv run perf-data prepare \
 ```
 
 参数与 `build` 相同。`prepare` 的 `--copies` 和 `--threads` 必须与随后
-`collect` 使用的 profile 一致：
+`collect-stat` 使用的 profile 一致：
 
 ```text
 rate_single_p  → prepare --copies 1
@@ -314,14 +317,14 @@ argv: ['../run_base_test_mytest-m64.0000/mcf_r_base.mytest-m64', 'inp.in']
 cwd:  .../run_base_test_mytest-m64.0000
 ```
 
-`collect` 之前必须先有可用的 run 目录。
+`collect-stat` 之前必须先有可用的 run 目录。
 
-## 6. `collect`
+## 6. `collect-stat`
 
 执行 benchmark，按事件组采集 `perf stat` 时间序列。
 
 ```bash
-uv run perf-data collect \
+uv run perf-data collect-stat \
   --machine <machine> \
   --profile <profile> \
   --config <config> \
@@ -350,7 +353,7 @@ uv run perf-data collect \
 | `--keep-going` | 某个 run invalid 后继续 |
 | `--skip-correctness` | 跳过无 perf 的正确性预跑 |
 
-注意：`collect` 没有 `--size`、`--tune`、`--copies`、`--threads`。这些值来自
+注意：`collect-stat` 没有 `--size`、`--tune`、`--copies`、`--threads`。这些值来自
 profile（`--affinity` 可覆盖 `profile.run.affinity`）：
 
 ```text
@@ -365,7 +368,7 @@ profile.run.repeats
 profile.run.timeout_s
 ```
 
-`collect` 会校验 profile 的 `kind` 与 benchmark 后缀：
+`collect-stat` 会校验 profile 的 `kind` 与 benchmark 后缀：
 
 ```text
 505.mcf_r  → kind = rate
@@ -410,7 +413,7 @@ taskset -c <affinity> \
 `perf_data.launch` 按 `commands.json` 并行启动所有 copy，等全部结束后返回。
 每个 copy 的 stdout/stderr 写入 `copy-NN.stdout`、`copy-NN.stderr`。
 
-SPECspeed 多线程只有一个命令，`collect` 设置：
+SPECspeed 多线程只有一个命令，`collect-stat` 设置：
 
 ```text
 OMP_NUM_THREADS=<threads>
@@ -447,7 +450,7 @@ OMP_THREAD_LIMIT=<threads>
   sysfs 不可读时跳过该项。
 
 ```bash
-uv run perf-data collect \
+uv run perf-data collect-stat \
   --machine magi_desktop \
   --profile rate_single_ref_generic \
   --config gcc16_native_base \
@@ -483,7 +486,7 @@ data/raw/<machine>/<config>/<bench>/<size>/<run_id>/
 只打印计划：
 
 ```bash
-uv run perf-data collect \
+uv run perf-data collect-stat \
   --machine magi_tp \
   --profile rate_single_p \
   --config gcc16_native_base \
@@ -495,7 +498,7 @@ uv run perf-data collect \
 采集单个事件组：
 
 ```bash
-uv run perf-data collect \
+uv run perf-data collect-stat \
   --machine magi_tp \
   --profile rate_single_p \
   --config gcc16_native_base \
@@ -507,7 +510,7 @@ uv run perf-data collect \
 采集两个事件组：
 
 ```bash
-uv run perf-data collect \
+uv run perf-data collect-stat \
   --machine magi_tp \
   --profile rate_single_p \
   --config gcc16_native_base \
@@ -519,7 +522,7 @@ uv run perf-data collect \
 也可以写成：
 
 ```bash
-uv run perf-data collect \
+uv run perf-data collect-stat \
   --machine magi_tp \
   --profile rate_single_p \
   --config gcc16_native_base \
@@ -530,7 +533,7 @@ uv run perf-data collect \
 使用 profile 默认重复次数：
 
 ```bash
-uv run perf-data collect \
+uv run perf-data collect-stat \
   --machine magi_tp \
   --profile rate_single_p \
   --config gcc16_native_base \
@@ -540,7 +543,7 @@ uv run perf-data collect \
 某个 run invalid 后继续：
 
 ```bash
-uv run perf-data collect \
+uv run perf-data collect-stat \
   --machine magi_tp \
   --profile rate_single_p \
   --config gcc16_native_base \
@@ -790,19 +793,19 @@ uv run perf-data build ... --bench 605.mcf_s --size test --tune base --threads 8
 
 # 1. rate_single
 uv run perf-data prepare ... --bench 505.mcf_r --size test --tune base --copies 1
-uv run perf-data collect ... --profile rate_single_p --bench 505.mcf_r --repeat 3 --group base,tlb_load,tlb_walk,cache_l1,cache_llc,system
+uv run perf-data collect-stat ... --profile rate_single_p --bench 505.mcf_r --repeat 3 --group base,tlb_load,tlb_walk,cache_l1,cache_llc,system
 
 # 2. rate_multi
 uv run perf-data prepare ... --bench 505.mcf_r --size test --tune base --copies 8
-uv run perf-data collect ... --profile rate_multi_p --bench 505.mcf_r --repeat 1 --group base,tlb_load,tlb_walk,cache_l1,cache_llc,system
+uv run perf-data collect-stat ... --profile rate_multi_p --bench 505.mcf_r --repeat 1 --group base,tlb_load,tlb_walk,cache_l1,cache_llc,system
 
 # 3. speed_single
 uv run perf-data prepare ... --bench 605.mcf_s --size test --tune base --threads 1
-uv run perf-data collect ... --profile speed_single_p --bench 605.mcf_s --repeat 3 --group base,tlb_load,tlb_walk,cache_l1,cache_llc,system
+uv run perf-data collect-stat ... --profile speed_single_p --bench 605.mcf_s --repeat 3 --group base,tlb_load,tlb_walk,cache_l1,cache_llc,system
 
 # 4. speed_multi
 uv run perf-data prepare ... --bench 605.mcf_s --size test --tune base --threads 8
-uv run perf-data collect ... --profile speed_multi_p --bench 605.mcf_s --repeat 1 --group base,tlb_load,tlb_walk,cache_l1,cache_llc,system
+uv run perf-data collect-stat ... --profile speed_multi_p --bench 605.mcf_s --repeat 1 --group base,tlb_load,tlb_walk,cache_l1,cache_llc,system
 
 # 重建与查询
 uv run perf-data index
@@ -810,7 +813,7 @@ uv run perf-data summary
 uv run perf-data list --status valid
 ```
 
-`prepare` 必须紧挨着对应的 `collect`。SPEC run 目录不包含 copies，切换
+`prepare` 必须紧挨着对应的 `collect-stat`。SPEC run 目录不包含 copies，切换
 并发数会改写同一个 `.0000` 入口。
 
 `perf-data` 不依赖 `source shrc`。它从 `machine.toml` 的 `spec_root` 定位
@@ -821,16 +824,16 @@ uv run perf-data list --status valid
 | 退出码 | 含义 |
 |---|---|
 | `0` | 成功 |
-| `1` | `collect` 或 `validate` 发现 invalid run |
+| `1` | `collect-stat` 或 `validate` 发现 invalid run |
 | `2` | 参数错误、配置缺失、运行错误、索引缺失 |
 
 `collect --dry-run` 成功时返回 `0`。
 
 ## 13. 注意事项
 
-- `collect` 前必须执行 `prepare`。
-- `collect` 不会覆盖已有 run 目录。
-- `collect` 默认先做一次无 perf 的正确性检查。
+- `collect-stat` 前必须执行 `prepare`。
+- `collect-stat` 不会覆盖已有 run 目录。
+- `collect-stat` 默认先做一次无 perf 的正确性检查。
 - `--skip-correctness` 会减少数据可信度，只在明确知道原因时使用。
 - 手动进入 SPEC run 目录时，只用 `specinvoke -n -n` 预览命令。
 - 直接运行 `specinvoke` 会真正执行 benchmark。

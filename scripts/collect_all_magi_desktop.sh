@@ -112,7 +112,7 @@ collect_one() {
         "$@"
 
     local args=(
-        collect
+        collect-stat
         --machine "$MACHINE"
         --profile "$profile"
         --config "$CONFIG"

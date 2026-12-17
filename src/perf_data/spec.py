@@ -86,9 +86,10 @@ def _runcpu_argv(
     tune: str,
     copies: int,
     threads: int,
+    repository: Path | None = None,
 ) -> tuple[list[str], Path]:
-    cfg = spec_config_path(machine_name, config)
-    root = spec_root_for(machine_name)
+    cfg = spec_config_path(machine_name, config, repository).resolve()
+    root = spec_root_for(machine_name, repository)
     argv = [
         str(_tool(root, "runcpu")),
         f"--config={cfg}",
@@ -109,7 +110,7 @@ def spec_root_for(machine_name: str, root: Path | None = None) -> Path:
     from .config import load_machine, repo_root
 
     machine = load_machine(machine_name, root or repo_root())
-    return spec_root(machine)
+    return ((root or repo_root()) / machine.spec_root).resolve()
 
 
 def _run(argv: list[str], cwd: Path) -> CommandResult:
@@ -141,11 +142,12 @@ def run_action(
     tune: str = "base",
     copies: int = 1,
     threads: int = 1,
+    repository: Path | None = None,
 ) -> CommandResult:
     """Run a runcpu action and raise on failure."""
 
     argv, cwd = _runcpu_argv(
-        machine_name, config, action, bench, size, tune, copies, threads
+        machine_name, config, action, bench, size, tune, copies, threads, repository
     )
     result = _run(argv, cwd)
     if result.returncode != 0:
@@ -181,8 +183,8 @@ def prepare(
     )
 
 
-def label_for(machine_name: str, config: str) -> str:
-    return spec_label(spec_config_path(machine_name, config))
+def label_for(machine_name: str, config: str, repository: Path | None = None) -> str:
+    return spec_label(spec_config_path(machine_name, config, repository))
 
 
 def run_size(size: str, bench: str) -> str:
@@ -204,9 +206,10 @@ def run_dir(
     size: str,
     tune: str = "base",
     copy_index: int = 0,
+    repository: Path | None = None,
 ) -> Path:
-    root = spec_root_for(machine_name)
-    label = label_for(machine_name, config)
+    root = spec_root_for(machine_name, repository)
+    label = label_for(machine_name, config, repository)
     mode = run_size(size, bench)
     return (
         root
@@ -224,6 +227,7 @@ def find_run_dir(
     bench: str,
     size: str,
     tune: str = "base",
+    repository: Path | None = None,
 ) -> Path:
     """Find the prepared run directory, preferring copy zero.
 
@@ -231,11 +235,11 @@ def find_run_dir(
     file in copy zero lists every copy, so it is the stable entry point.
     """
 
-    expected = run_dir(machine_name, config, bench, size, tune)
+    expected = run_dir(machine_name, config, bench, size, tune, repository=repository)
     if expected.is_dir():
         return expected
-    root = spec_root_for(machine_name)
-    label = label_for(machine_name, config)
+    root = spec_root_for(machine_name, repository)
+    label = label_for(machine_name, config, repository)
     mode = run_size(size, bench)
     pattern = f"run_{tune}_{mode}_{label}.*"
     candidates = sorted((root / "benchspec" / "CPU" / bench / "run").glob(pattern))
@@ -247,11 +251,19 @@ def find_run_dir(
     return candidates[0]
 
 
-def invoke(run_dir_path: Path, machine_name: str) -> list[SpecCommand]:
+def invoke(
+    run_dir_path: Path,
+    machine_name: str,
+    control: str | None = None,
+    repository: Path | None = None,
+) -> list[SpecCommand]:
     """Run specinvoke -n -n in a run directory and parse the plan."""
 
-    root = spec_root_for(machine_name)
-    result = _run([str(_tool(root, "specinvoke")), "-n", "-n"], run_dir_path)
+    root = spec_root_for(machine_name, repository)
+    argv = [str(_tool(root, "specinvoke")), "-n", "-n"]
+    if control is not None:
+        argv.extend(["-f", control])
+    result = _run(argv, run_dir_path)
     if result.returncode != 0:
         raise SpecError(
             f"specinvoke failed with rc={result.returncode} in {run_dir_path}\n{result.tail}"

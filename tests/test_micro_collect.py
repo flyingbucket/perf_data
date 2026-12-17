@@ -8,10 +8,10 @@ from perf_data.collect import CollectOptions, collect_commands
 from perf_data.spec import SpecCommand
 
 
-def test_collect_commands_sleep_run_valid(tmp_path):
+def test_collect_commands_sleep_run_valid(tmp_path, local_pmu_machine):
     (tmp_path / "machines").symlink_to(Path(__file__).resolve().parents[1] / "machines")
     opts = CollectOptions(
-        machine="magi_desktop",
+        machine=local_pmu_machine,
         profile="micro_mem",
         config="micro_o2_native",
         bench="micro_sleep_r",
@@ -33,10 +33,10 @@ def test_collect_commands_sleep_run_valid(tmp_path):
     assert 5.0 <= sums[0].duration_s <= 60.0
 
 
-def test_collect_commands_rejects_multiplexing_profile(tmp_path):
+def test_collect_commands_rejects_multiplexing_profile(tmp_path, local_pmu_machine):
     (tmp_path / "machines").symlink_to(Path(__file__).resolve().parents[1] / "machines")
     opts = CollectOptions(
-        machine="magi_desktop",
+        machine=local_pmu_machine,
         profile="micro_mem",
         config="micro_o2_native",
         bench="micro_sleep_r",
