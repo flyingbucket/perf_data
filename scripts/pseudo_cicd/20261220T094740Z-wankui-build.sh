@@ -17,7 +17,9 @@ git rev-parse HEAD > "$logs/commit"
 cp "$0" "$logs/task.sh"
 .venv/bin/perf-data --root "$setup" detect-machine --name wankui_desktop --spec-root "$SPEC" --write --static
 cfg="$machine/spec/gcc15_native_base.cfg"
-sed -e 's/^%define label mytest$/%define label wankui15/' -e 's/define  build_ncpus 8/define  build_ncpus 2/' machines/magi_desktop/spec/gcc16_native_base.cfg > "$cfg"
+sed -e 's/^%define label mytest$/%define label wankui15/' -e 's/define  build_ncpus 8/define  build_ncpus 2/' -e '/^__HASH__$/i 507.cactuBSSN_r=base:\
+srcalt = wankui_snprintf\
+' machines/magi_desktop/spec/gcc16_native_base.cfg > "$cfg"
 grep -q '^%define label wankui15$' "$cfg"
 sed -n '/^BENCHMARKS=($/,/^)/{ /^[[:space:]]*[0-9]/s/^[[:space:]]*//p; }' scripts/collect_unique_spec.sh > "$setup/benchmarks.txt"
 [[ "$(wc -l < "$setup/benchmarks.txt")" -eq 24 ]]
@@ -27,18 +29,33 @@ rc=0
 while read -r bench; do
     shape=--copies=1
     [[ "$bench" != *_s ]] || shape=--threads=1
-    if [[ ! -s "$logs/$bench.prepared" ]]; then
-        echo "$(date -u +%FT%TZ) build $bench"
-        if ! "$SPEC/bin/runcpu" --config="$cfg" --action=build --tune=base --size=test "$shape" "$bench" > "$logs/$bench-build.log" 2>&1; then
-            tail -20 "$logs/$bench-build.log"; rc=1; continue
+    prepared="$logs/$bench.prepared"
+    rebuild=()
+    if [[ "$bench" == 507.cactuBSSN_r ]]; then
+        if grep -qx wankui_snprintf "$prepared" 2>/dev/null; then continue; fi
+        bash scripts/pseudo_cicd/20261220T124300Z-wankui-507.sh "$1"
+        rebuild=(--rebuild)
+    elif [[ -s "$prepared" ]]; then
+        continue
+    fi
+    echo "$(date -u +%FT%TZ) build $bench"
+    if ! "$SPEC/bin/runcpu" --config="$cfg" --action=build "${rebuild[@]}" --tune=base --size=test "$shape" "$bench" > "$logs/$bench-build.log" 2>&1; then
+        tail -20 "$logs/$bench-build.log"; rc=1; continue
+    fi
+    ok=1
+    for size in test train ref; do
+        if ! "$SPEC/bin/runcpu" --config="$cfg" --action=runsetup --tune=base --size="$size" "$shape" "$bench" > "$logs/$bench-$size.log" 2>&1; then
+            tail -20 "$logs/$bench-$size.log"; ok=0; rc=1
         fi
-        ok=1
-        for size in test train ref; do
-            if ! "$SPEC/bin/runcpu" --config="$cfg" --action=runsetup --tune=base --size="$size" "$shape" "$bench" > "$logs/$bench-$size.log" 2>&1; then
-                tail -20 "$logs/$bench-$size.log"; ok=0; rc=1
-            fi
+    done
+    if [[ "$ok" == 1 && "$bench" == 507.cactuBSSN_r ]]; then
+        dir="$SPEC/benchspec/CPU/$bench"
+        for size in test train refrate; do
+            cmp "$dir/exe/cactusBSSN_r_base.wankui15-m64" "$dir/run/run_base_${size}_wankui15-m64.0000/cactusBSSN_r_base.wankui15-m64"
         done
-        if [[ "$ok" == 1 ]]; then date -u +%FT%TZ > "$logs/$bench.prepared"; fi
+        echo wankui_snprintf > "$prepared"
+    elif [[ "$ok" == 1 ]]; then
+        date -u +%FT%TZ > "$prepared"
     fi
 done < "$setup/benchmarks.txt"
 exit "$rc"

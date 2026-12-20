@@ -16,6 +16,12 @@ mkdir -p "$logs" "$meta"
 exec 9>"$logs/task.lock"
 flock -n 9
 exec >>"$logs/script.log" 2>&1
+if [[ -f "$logs/exit-code" ]]; then
+    previous=$(mktemp -d "$logs/previous-XXXXXX")
+    for name in exit-code finished started commit task.sh; do
+        [[ ! -f "$logs/$name" ]] || mv "$logs/$name" "$previous/"
+    done
+fi
 trap 'rc=$?; date -u +%FT%TZ > "$logs/finished"; echo "$rc" > "$logs/exit-code"' EXIT
 date -u +%FT%TZ > "$logs/started"
 git rev-parse HEAD > "$logs/commit"
@@ -33,6 +39,7 @@ until [[ -s data/wankui-setup/spec-provisioned ]]; do sleep 20; done
 bash scripts/pseudo_cicd/20261220T094740Z-wankui-build.sh "$1"
 [[ "$(cat "$build/exit-code")" == 0 ]]
 cp data/wankui-setup/machines/wankui_desktop/spec/gcc15_native_base.cfg "$meta/"
+cp artifact_cicd/20261220T124300Z-wankui-507/provenance.txt "$meta/507-srcalt.txt"
 "$py" -u "$runner" spec >> "$logs/spec.log" 2>&1
 "$py" -u "$runner" finish >> "$logs/verify.log" 2>&1
 (
