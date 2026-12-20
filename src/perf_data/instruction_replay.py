@@ -56,7 +56,15 @@ def final_counts(raw: Path, channels):
     return dict(zip(["instructions", *channels], map(int, counts), strict=True))
 
 
-def augment_curve(reference, destination, sources, expected):
+def augment_curve(
+    reference,
+    destination,
+    sources,
+    expected,
+    *,
+    reference_channels=CHANNELS,
+    groups=SUPPLEMENT_GROUPS,
+):
     with reference.open() as fp:
         edges = []
         total = 0
@@ -72,7 +80,7 @@ def augment_curve(reference, destination, sources, expected):
     streams = []
     totals = {}
     for group, raw in sources.items():
-        names = SUPPLEMENT_GROUPS[group]
+        names = groups[group]
         counts = final_counts(raw, names)
         totals[group] = counts
         channels.extend(names)
@@ -90,17 +98,17 @@ def augment_curve(reference, destination, sources, expected):
         reader = csv.reader(fp)
         writer = csv.writer(out)
         header = next(reader)
-        if header != ["sample_index", "instructions", *CHANNELS]:
+        if header != ["sample_index", "instructions", *reference_channels]:
             raise ValueError(f"{reference}: unexpected model channels")
         writer.writerow(
             [*header, *("cpu_cycles" if c == "cycles" else c for c in channels)]
         )
         sums = [0] * len(channels)
-        for row, *groups in zip(reader, *streams, strict=True):
-            added = [value for group in groups for value in group]
+        for row, *aligned in zip(reader, *streams, strict=True):
+            added = [value for group in aligned for value in group]
             sums = [x + y for x, y in zip(sums, added, strict=True)]
             writer.writerow([*row, *added])
-    hardware = [totals[g][c] for g in sources for c in SUPPLEMENT_GROUPS[g]]
+    hardware = [totals[g][c] for g in sources for c in groups[g]]
     if sums != hardware:
         raise ValueError(f"{destination}: aligned event totals differ from PMU")
     return totals
